@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/scheduler_client.php';
 require_once __DIR__ . '/../includes/timetable_service.php';
 require_once __DIR__ . '/../includes/manual_edit.php';
+require_once __DIR__ . '/../includes/crud.php';
 login_required();
 
 $db = db();
@@ -57,6 +58,10 @@ $days = fetch_all($db, 'SELECT id, day_name AS label FROM working_days WHERE aca
 $slots = fetch_all($db, 'SELECT id, slot_order, label, start_time, end_time, is_break FROM time_slots WHERE academic_year_id=? ORDER BY slot_order', [(int)$scope['academic_year_id']]);
 $currentSlots = fetch_all($db, 'SELECT time_slot_id, working_day_id FROM timetable_entry_slots WHERE timetable_entry_id=? ORDER BY slot_sequence', [(int)$entry['id']]);
 $currentDay = (int)($currentSlots[0]['working_day_id'] ?? 0);
+$selectedDay = $errors ? $dayId : $currentDay;
+$selectedTeacher = $errors ? $teacherId : (int)$entry['teacher_id'];
+$selectedRoom = $errors ? $classroomId : (int)$entry['classroom_id'];
+$selectedSlots = $errors ? $slotIds : array_map('intval', array_column($currentSlots, 'time_slot_id'));
 $teacherOptions = fetch_all($db, 'SELECT t.id, t.name AS label FROM teachers t JOIN teacher_subjects ts ON ts.teacher_id=t.id WHERE ts.subject_id=? ORDER BY t.name', [(int)$entry['subject_id']]);
 $classroomOptions = fetch_all($db, 'SELECT id, CONCAT(name, \' (\', capacity, \' seats)\') AS label, room_type, capacity FROM classrooms WHERE is_active=1 ORDER BY room_type, name');
 $pageTitle = 'Edit Timetable';
@@ -74,7 +79,6 @@ require __DIR__ . '/../includes/header.php';
 <?php foreach ($errors as $error): ?><div class="alert alert-danger py-2"><?= e($error) ?></div><?php endforeach; ?>
 <form method="post">
 <?= csrf_field() ?>
-<input type="hidden" name="entry_id" value="<?= (int)$entry['id'] ?>">
 <div class="mb-3"><label class="form-label" for="entry">Timetable entry</label>
 <select class="form-select" id="entry" name="entry_id" onchange="window.location='edit.php?timetable_id=<?= $timetableId ?>&entry_id='+this.value">
 <?php foreach ($entries as $candidate): ?>
@@ -83,20 +87,20 @@ require __DIR__ . '/../includes/header.php';
 </select></div>
 <div class="row g-3">
 <div class="col-md-6"><label class="form-label" for="day_id">Working day</label>
-<select class="form-select" id="day_id" name="day_id"><?= option_list($days, $currentDay) ?></select></div>
+<select class="form-select" id="day_id" name="day_id"><?= option_list($days, $selectedDay) ?></select></div>
 <div class="col-md-6"><label class="form-label" for="teacher_id">Teacher</label>
-<select class="form-select" id="teacher_id" name="teacher_id"><?= option_list($teacherOptions, (int)$entry['teacher_id']) ?></select></div>
+<select class="form-select" id="teacher_id" name="teacher_id"><?= option_list($teacherOptions, $selectedTeacher) ?></select></div>
 <div class="col-md-6"><label class="form-label" for="classroom_id">Classroom or laboratory</label>
-<select class="form-select" id="classroom_id" name="classroom_id"><?= option_list($classroomOptions, (int)$entry['classroom_id']) ?></select></div>
+<select class="form-select" id="classroom_id" name="classroom_id"><?= option_list($classroomOptions, $selectedRoom) ?></select></div>
 <div class="col-md-6"><label class="form-label">Occupied periods</label>
 <div class="border rounded p-2" style="max-height:180px; overflow:auto;">
 <?php foreach ($slots as $slot): ?>
-<div class="form-check"><input class="form-check-input" type="checkbox" name="slot_ids[]" id="slot<?= (int)$slot['id'] ?>" value="<?= (int)$slot['id'] ?>" <?= in_array((int)$slot['id'], array_map('intval', array_column($currentSlots, 'time_slot_id')), true) ? 'checked' : '' ?> <?= (int)$slot['is_break'] ? 'disabled' : '' ?>>
+<div class="form-check"><input class="form-check-input" type="checkbox" name="slot_ids[]" id="slot<?= (int)$slot['id'] ?>" value="<?= (int)$slot['id'] ?>" <?= in_array((int)$slot['id'], $selectedSlots, true) ? 'checked' : '' ?> <?= (int)$slot['is_break'] ? 'disabled' : '' ?>>
 <label class="form-check-label" for="slot<?= (int)$slot['id'] ?>"><?= e($slot['label'] . ' (' . date('h:i A', strtotime($slot['start_time'])) . ')') ?></label></div>
 <?php endforeach; ?>
 </div><div class="form-text">Select exactly <?= (int)$entry['periods_count'] ?> consecutive period(s).</div></div>
 </div>
-<div class="mt-3 d-flex gap-2"><button class="btn btn-primary" type="submit">Validate and save</button><a class="btn btn-outline-secondary" href="edit.php?timetable_id=<?= $timetableId ?>">Reset</a></div>
+<div class="mt-3 d-flex gap-2"><button class="btn btn-primary" type="submit">Validate and save</button><a class="btn btn-outline-secondary" href="edit.php?timetable_id=<?= $timetableId ?>&amp;entry_id=<?= (int)$entry['id'] ?>">Reset</a></div>
 </form>
 </div></div>
 </div>

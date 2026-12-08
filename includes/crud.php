@@ -73,6 +73,15 @@ function run_crud(array $config): void
         $where[] = '(' . implode(' OR ', $parts) . ')';
     }
 
+    $countSql = $config['count_sql'];
+    if ($where) {
+        $countSql .= ' WHERE ' . implode(' AND ', $where);
+    }
+    $statement = $db->prepare($countSql);
+    $statement->execute($params);
+    $total = (int)$statement->fetchColumn();
+    $page = min($page, max(1, (int)ceil($total / 25)));
+
     $sql = $config['list_sql'];
     if ($where) {
         $sql .= ' WHERE ' . implode(' AND ', $where);
@@ -81,14 +90,6 @@ function run_crud(array $config): void
     $statement = $db->prepare($sql);
     $statement->execute($params);
     $rows = $statement->fetchAll();
-
-    $countSql = $config['count_sql'];
-    if ($where) {
-        $countSql .= ' WHERE ' . implode(' AND ', $where);
-    }
-    $statement = $db->prepare($countSql);
-    $statement->execute($params);
-    $total = (int)$statement->fetchColumn();
 
     $pageTitle = $config['title'];
     require __DIR__ . '/../includes/header.php';
@@ -185,7 +186,7 @@ function render_crud_page(array $config, array $rows, ?array $editing, array $er
                 <div class="card-header"><strong><?= e($formTitle) ?></strong></div>
                 <div class="card-body">
                     <?php foreach ($errors as $error): ?><div class="alert alert-danger py-2"><?= e($error) ?></div><?php endforeach; ?>
-                    <form method="post" novalidate>
+                    <form method="post">
                         <?= csrf_field() ?>
                         <input type="hidden" name="action" value="save">
                         <?php foreach ($config['fields'] as $field): render_field($field, $editing, $db); endforeach; ?>
@@ -201,14 +202,14 @@ function render_crud_page(array $config, array $rows, ?array $editing, array $er
             <div class="card">
                 <div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
                     <strong><?= e($config['title']) ?></strong>
-                    <form class="d-flex gap-2" method="get">
+                    <form class="resource-search d-flex gap-2" method="get" role="search">
                         <?php foreach ($config['filters'] ?? [] as $filter): ?>
-                            <select class="form-select form-select-sm" name="<?= e($filter['name']) ?>" onchange="this.form.submit()">
+                            <select class="form-select form-select-sm" name="<?= e($filter['name']) ?>" aria-label="<?= e('Filter by ' . $filter['label']) ?>">
                                 <option value="">All <?= e($filter['label']) ?></option>
                                 <?= select_options($db, $filter['options'], [], query_int($filter['name'])) ?>
                             </select>
                         <?php endforeach; ?>
-                        <input class="form-control form-control-sm" name="search" value="<?= e($search) ?>" placeholder="Search">
+                        <input class="form-control form-control-sm" name="search" value="<?= e($search) ?>" placeholder="Search records" aria-label="Search records">
                         <button class="btn btn-sm btn-outline-primary">Search</button>
                     </form>
                 </div>
@@ -241,7 +242,17 @@ function render_crud_page(array $config, array $rows, ?array $editing, array $er
                     </table>
                 </div>
                 <?php if ($total > 25): ?>
-                    <div class="card-footer text-muted small">Page <?= $page ?> of <?= (int)ceil($total / 25) ?> &middot; <?= $total ?> records</div>
+                    <?php
+                    $pageCount = (int)ceil($total / 25);
+                    $pageParams = array_intersect_key($_GET, array_flip(array_merge(['search'], array_column($config['filters'] ?? [], 'name'))));
+                    ?>
+                    <nav class="card-footer d-flex flex-wrap align-items-center justify-content-between gap-2" aria-label="Record pages">
+                        <span class="text-muted small">Page <?= $page ?> of <?= $pageCount ?> &middot; <?= $total ?> records</span>
+                        <div class="d-flex gap-2">
+                            <?php if ($page > 1): ?><a class="btn btn-sm btn-outline-secondary" href="?<?= e(http_build_query($pageParams + ['page' => $page - 1])) ?>">Previous</a><?php endif; ?>
+                            <?php if ($page < $pageCount): ?><a class="btn btn-sm btn-outline-secondary" href="?<?= e(http_build_query($pageParams + ['page' => $page + 1])) ?>">Next</a><?php endif; ?>
+                        </div>
+                    </nav>
                 <?php endif; ?>
             </div>
         </div>

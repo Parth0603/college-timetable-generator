@@ -74,8 +74,9 @@ require __DIR__ . '/../../includes/header.php';
 <div class="alert alert-info">Select a teacher and academic year with configured working days and time slots.</div>
 <?php else: ?>
 <form method="post" id="initialize-form"><?= csrf_field() ?><input type="hidden" name="action" value="initialize"><input type="hidden" name="teacher_id" value="<?= (int)$teacherId ?>"><input type="hidden" name="year_id" value="<?= (int)$yearId ?>"></form>
-<div class="card"><div class="card-header d-flex justify-content-between align-items-center"><strong>Weekly availability</strong>
+<div class="card"><div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center"><strong>Weekly availability</strong>
 <button class="btn btn-sm btn-outline-primary" form="initialize-form" type="submit">Create missing slots</button></div>
+<div class="px-3 py-2 small text-muted">Checked means available. Changes save automatically. <span id="availability-status" role="status"></span></div>
 <div class="table-responsive"><table class="table table-bordered align-middle mb-0">
 <thead><tr><th>Time slot</th><?php foreach ($days as $day): ?><th><?= e($day['day_name']) ?></th><?php endforeach; ?></tr></thead>
 <tbody>
@@ -85,7 +86,7 @@ require __DIR__ . '/../../includes/header.php';
 <td>
 <?php $record = $availability[(int)$day['id']][(int)$slot['id']] ?? null; ?>
 <?php if ($record): ?>
-<input class="form-check-input toggle-availability" type="checkbox" data-id="<?= (int)$record['id'] ?>" <?= $record['is_available'] ? 'checked' : '' ?>>
+<input class="form-check-input toggle-availability" type="checkbox" data-id="<?= (int)$record['id'] ?>" aria-label="<?= e($day['day_name'] . ' ' . $slot['label']) ?>" <?= $record['is_available'] ? 'checked' : '' ?>>
 <?php else: ?><span class="text-muted small">Not created</span><?php endif; ?>
 </td>
 <?php endforeach; ?></tr>

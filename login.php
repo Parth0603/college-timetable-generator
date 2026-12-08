@@ -48,37 +48,39 @@ $pageTitle = 'Administrator Login';
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><?= e($pageTitle) ?></title>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link href="<?= url('assets/css/style.css') ?>" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+<link href="<?= e(url('assets/css/style.css')) ?>" rel="stylesheet">
 </head>
 <body class="login-page">
-<div class="container">
-    <div class="row justify-content-center align-items-center min-vh-100">
-        <div class="col-md-5 col-xl-4">
-            <div class="card login-card shadow-sm">
-                <div class="card-body p-4">
-                    <div class="text-center mb-4">
-                        <div class="brand-mark mx-auto mb-3">TT</div>
-                        <h1 class="h4 mb-1">College Timetable Generator</h1>
-                        <p class="text-muted small">Administrator access only</p>
-                    </div>
-                    <?php if ($error): ?><div class="alert alert-danger"><?= e($error) ?></div><?php endif; ?>
-                    <form method="post" novalidate>
-                        <?= csrf_field() ?>
-                        <div class="mb-3">
-                            <label class="form-label" for="username">Username or email</label>
-                            <input class="form-control" id="username" name="username" value="<?= e($username) ?>" required autofocus>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" for="password">Password</label>
-                            <input class="form-control" type="password" id="password" name="password" required>
-                        </div>
-                        <button class="btn btn-primary w-100" type="submit">Sign in</button>
-                    </form>
-                    <p class="text-center text-muted small mt-3 mb-0">Default demo login: admin / admin123</p>
+<main class="login-shell">
+    <div class="login-layout">
+        <section class="login-intro" aria-label="<?= e(APP_NAME) ?>">
+            <span class="brand-mark" aria-hidden="true"><i class="bi bi-calendar3"></i></span>
+            <strong><?= e(APP_NAME) ?></strong>
+            <p><?= e(COLLEGE_NAME) ?></p>
+        </section>
+        <section class="login-card" aria-labelledby="login-heading">
+            <h1 id="login-heading">Sign in</h1>
+            <p class="text-muted mb-4">Use your administrator account.</p>
+            <?php if ($error): ?>
+                <div class="alert alert-danger" role="alert"><?= e($error) ?></div>
+            <?php elseif (isset($_GET['timeout'])): ?>
+                <div class="alert alert-info" role="status">Your session expired. Sign in again to continue.</div>
+            <?php endif; ?>
+            <form method="post">
+                <?= csrf_field() ?>
+                <div class="mb-3">
+                    <label class="form-label" for="username">Username or email</label>
+                    <input class="form-control" id="username" name="username" value="<?= e($username) ?>" autocomplete="username" required>
                 </div>
-            </div>
-        </div>
+                <div class="mb-4">
+                    <label class="form-label" for="password">Password</label>
+                    <input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required>
+                </div>
+                <button class="btn btn-primary w-100" type="submit">Sign in</button>
+            </form>
+        </section>
     </div>
-</div>
+</main>
 </body>
 </html>

@@ -2,7 +2,9 @@
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/Parth0603/college-timetable-generator)
 
-**Live Demo:** After clicking the button above, Render will automatically:
+**Live demo:** [College Timetable Generator](https://college-timetable-generator-x80c.onrender.com)
+
+The deploy button provisions a separate service and database. To update the existing service, use the release steps below. The blueprint can:
 1. Create a free PostgreSQL database
 2. Build the Docker container with PHP + Python
 3. Initialize the database with schema and sample data
@@ -300,7 +302,28 @@ This checks password hashing, transactional CRUD, foreign-key protection, manual
 
 ---
 
-## Free Cloud Deployment (Render.com)
+## Existing Render deployment
+
+| Item | Value |
+|---|---|
+| Service | `college-timetable-generator` |
+| Service ID | `srv-dc1pitvf3r2c73dcojq0` |
+| Repository and branch | `Parth0603/college-timetable-generator`, `main` |
+| Public URL | [college-timetable-generator-x80c.onrender.com](https://college-timetable-generator-x80c.onrender.com) |
+
+Run the scheduler tests, PHP syntax checks, and a local browser smoke test before releasing changes from `main`. Authenticate with the Render CLI using `render login` if the CLI requests it. Push the tested commit and deploy that same commit to the existing service:
+
+```powershell
+git push origin main
+$releaseCommit = (git rev-parse HEAD).Trim()
+render deploys create srv-dc1pitvf3r2c73dcojq0 --commit $releaseCommit --wait --confirm --output text
+render deploys list srv-dc1pitvf3r2c73dcojq0 --output text
+curl.exe --fail https://college-timetable-generator-x80c.onrender.com/health.php
+```
+
+Check that the expected commit is marked Live and the health endpoint returns HTTP 200 with `"database":"connected"`. Then sign in and confirm the dashboard, generator, and timetable views load. The free Render instance can take time to start after inactivity.
+
+## Provisioning another Render service
 
 This project is configured for one-click free deployment on Render.com.
 
@@ -310,7 +333,7 @@ This project is configured for one-click free deployment on Render.com.
 |---------|------|---------|
 | Web Service | Free | 512MB RAM, PHP 8.3 + Python 3 |
 | PostgreSQL Database | Free | 1GB storage, auto-created |
-| Keep-Alive Monitor | Built-in | Pings every 10 minutes |
+| Keep-alive request | Built-in | Requests the health endpoint every five minutes |
 
 ### Deploy Steps
 
@@ -318,17 +341,13 @@ This project is configured for one-click free deployment on Render.com.
 2. Log in to Render with your **GitHub account** (free signup)
 3. Review the services and click **Apply**
 4. Wait 3-5 minutes for the build to complete
-5. Your live URL will be: `https://college-timetable-generator.onrender.com`
+5. Open the public URL assigned to the new service in Render.
 
-### Keep-Alive (Prevents Free Tier Sleep)
+### Health checks
 
 Render free tier sleeps after 15 minutes of inactivity. This project includes:
 
-1. **Built-in keep-alive:** A background process in the Docker container pings `/health.php` every 10 minutes automatically
-2. **Health endpoint:** `/health.php` returns a JSON status response
-3. **Optional external monitor:** For 100% uptime, add a free monitor on [UptimeRobot](https://uptimerobot.com):
-   - URL: `https://your-app.onrender.com/health.php`
-   - Interval: 5 minutes (free)
+The container requests `/health.php` every five minutes while it is running. The endpoint queries the database and returns HTTP 503 if its database check fails.
 
 ### Environment Variables (Auto-Configured)
 
