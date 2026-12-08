@@ -1,71 +1,53 @@
 <?php
 declare(strict_types=1);
 
-// Local MySQL defaults (XAMPP)
-const DB_HOST = '127.0.0.1';
-const DB_NAME = 'timetable_generator';
-const DB_USER = 'root';
-const DB_PASS = '';
-const DB_CHARSET = 'utf8mb4';
-
-/**
- * Create one reusable PDO connection.
- * Automatically detects PostgreSQL (Render.com) or MySQL (local XAMPP).
- */
 function db(): PDO
 {
     static $connection = null;
-
     if ($connection instanceof PDO) {
         return $connection;
     }
 
+    $host = '127.0.0.1';
+    $port = 3306;
+    $database = 'timetable_generator';
+    $username = 'root';
+    $password = '';
     $options = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::MYSQL_ATTR_MULTI_STATEMENTS => false,
     ];
 
-    $databaseUrl = getenv('DATABASE_URL');
-
-    if ($databaseUrl) {
-        // PostgreSQL connection (Render.com deployment)
-        $parts = parse_url($databaseUrl);
-        $host = $parts['host'] ?? 'localhost';
-        $port = $parts['port'] ?? 5432;
-        $database = ltrim($parts['path'] ?? '/timetable_generator', '/');
-        $username = $parts['user'] ?? '';
-        $password = $parts['pass'] ?? '';
-
-        $dsn = 'pgsql:host=' . $host . ';port=' . $port . ';dbname=' . $database;
-
-        // Neon.tech (and most managed Postgres providers) require SSL.
-        // Honor the sslmode query parameter if present; otherwise require
-        // SSL automatically for Neon hosts.
-        $query = [];
-        parse_str($parts['query'] ?? '', $query);
-        $sslmode = $query['sslmode'] ?? null;
-        if ($sslmode === null && str_contains($host, 'neon.tech')) {
-            $sslmode = 'require';
-        }
-        if ($sslmode !== null) {
-            $dsn .= ';sslmode=' . $sslmode;
+    $url = getenv('MYSQL_URL');
+    if ($url !== false && $url !== '') {
+        $parts = parse_url($url);
+        $host = $parts['host'] ?? '';
+        $port = $parts['port'] ?? 3306;
+        $database = rawurldecode(substr($parts['path'] ?? '', 1));
+        $username = rawurldecode($parts['user'] ?? '');
+        $password = rawurldecode($parts['pass'] ?? '');
+        if (($parts['scheme'] ?? '') !== 'mysql'
+            || !preg_match('/\A(?:[a-z0-9.-]+|\[[a-f0-9:]+\])\z/i', $host)
+            || $port < 1 || $port > 65535
+            || !preg_match('/\A[a-z0-9_-]+\z/i', $database)
+            || $username === '') {
+            throw new RuntimeException('MYSQL_URL must be a mysql:// URI with a host, username and database name.');
         }
 
-        $connection = new PDO($dsn, $username, $password, $options);
-    } else {
-        // MySQL connection (local XAMPP / development)
-        $options[PDO::ATTR_EMULATE_PREPARES] = false;
-        $dsn = 'mysql:host=' . DB_HOST . ';dbname=' . DB_NAME . ';charset=' . DB_CHARSET;
-        $connection = new PDO($dsn, DB_USER, DB_PASS, $options);
+        if (!in_array($host, ['localhost', '127.0.0.1', '[::1]'], true)) {
+            $providerCa = '/etc/secrets/mysql-ca.pem';
+            $options[PDO::MYSQL_ATTR_SSL_CA] = is_readable($providerCa)
+                ? $providerCa
+                : '/etc/ssl/certs/ca-certificates.crt';
+            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+        }
+    } elseif (getenv('RENDER') === 'true' || getenv('DATABASE_URL')) {
+        throw new RuntimeException('Set MYSQL_URL to the hosted MySQL database before deploying.');
     }
 
+    $dsn = "mysql:host=$host;port=$port;dbname=$database;charset=utf8mb4";
+    $connection = new PDO($dsn, $username, $password, $options);
     return $connection;
-}
-
-/**
- * Detect which database driver is active.
- */
-function db_driver(): string
-{
-    return getenv('DATABASE_URL') ? 'pgsql' : 'mysql';
 }

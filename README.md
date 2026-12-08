@@ -4,11 +4,7 @@
 
 **Live demo:** [College Timetable Generator](https://college-timetable-generator-x80c.onrender.com)
 
-The deploy button provisions a separate service and database. To update the existing service, use the release steps below. The blueprint can:
-1. Create a free PostgreSQL database
-2. Build the Docker container with PHP + Python
-3. Initialize the database with schema and sample data
-4. Deploy with a public URL you can share
+The deploy button provisions a Render web service. Supply a hosted MySQL database and its connection URI during setup.
 
 **Login:** `admin` / `admin123`
 
@@ -123,16 +119,7 @@ If your MySQL `root` account has a password, add `-p` to both commands.
 
 ## Configuration
 
-Database credentials are in `config/database.php`:
-
-```php
-const DB_HOST = '127.0.0.1';
-const DB_NAME = 'timetable_generator';
-const DB_USER = 'root';
-const DB_PASS = '';
-```
-
-Change `DB_PASS` if your local MySQL root password is not empty.
+With no `MYSQL_URL`, the app connects to local MySQL at `127.0.0.1:3306`, database `timetable_generator`, using the XAMPP default `root` account. Set `MYSQL_URL` to override these defaults, for example `mysql://root@127.0.0.1:3306/timetable_generator`.
 
 Python is configured in `config/app.php`:
 
@@ -311,7 +298,16 @@ This checks password hashing, transactional CRUD, foreign-key protection, manual
 | Repository and branch | `Parth0603/college-timetable-generator`, `main` |
 | Public URL | [college-timetable-generator-x80c.onrender.com](https://college-timetable-generator-x80c.onrender.com) |
 
-Run the scheduler tests, PHP syntax checks, and a local browser smoke test before releasing changes from `main`. Authenticate with the Render CLI using `render login` if the CLI requests it. Push the tested commit and deploy that same commit to the existing service:
+### Configure hosted MySQL
+
+1. Create a fresh MySQL 8 database with your provider, such as Aiven. Use the database name from the provider’s connection details.
+2. Open the existing Render service’s Environment page. Add the connection URI as the secret variable `MYSQL_URL`. Use `mysql://USER:PASSWORD@HOST:PORT/DATABASE` and keep percent-encoded credentials intact. Choose **Save only** when staging the cutover.
+3. If the provider uses a private CA, upload its CA certificate as the Render secret file `mysql-ca.pem`. The app verifies the server certificate against that file, or the system CA bundle for a publicly trusted provider.
+4. Deploy the tested MySQL commit. Startup creates the 16 tables and seeds sample data in a fresh database. Subsequent starts preserve existing schedules and skip seeding.
+
+### Release and verify
+
+Run the scheduler tests, PHP syntax checks, and a local smoke test with a fresh MySQL database. Authenticate with `render login` if prompted. Push and deploy the tested commit:
 
 ```powershell
 git push origin main
@@ -321,71 +317,12 @@ render deploys list srv-dc1pitvf3r2c73dcojq0 --output text
 curl.exe --fail https://college-timetable-generator-x80c.onrender.com/health.php
 ```
 
-Check that the expected commit is marked Live and the health endpoint returns HTTP 200 with `"database":"connected"`. Then sign in and confirm the dashboard, generator, and timetable views load. The free Render instance can take time to start after inactivity.
+Check that Render marks the expected commit **Live** and the health endpoint reports HTTP 200 with `"database":"connected"` and `"database_engine":"mysql"`. Sign in, generate the sample CSE Semester 3 timetable, validate it, and download a PDF.
 
-## Provisioning another Render service
+Keep the previous database and configuration available for rollback. The MySQL release connects through `MYSQL_URL` and leaves the previous database untouched.
 
-This project is configured for one-click free deployment on Render.com.
+### Provision another Render service
 
-### What Gets Created (All Free)
+Use the **Deploy to Render** button or `render.yaml`. The blueprint provisions the web service. Supply `MYSQL_URL` and the CA secret file if required. The blueprint uses `python3` for scheduling, and Render supplies the listening port.
 
-| Service | Plan | Details |
-|---------|------|---------|
-| Web Service | Free | 512MB RAM, PHP 8.3 + Python 3 |
-| PostgreSQL Database | Free | 1GB storage, auto-created |
-| Keep-alive request | Built-in | Requests the health endpoint every five minutes |
-
-### Deploy Steps
-
-1. Click the **Deploy to Render** button at the top of this README
-2. Log in to Render with your **GitHub account** (free signup)
-3. Review the services and click **Apply**
-4. Wait 3-5 minutes for the build to complete
-5. Open the public URL assigned to the new service in Render.
-
-### Health checks
-
-Render free tier sleeps after 15 minutes of inactivity. This project includes:
-
-The container requests `/health.php` every five minutes while it is running. The endpoint queries the database and returns HTTP 503 if its database check fails.
-
-### Environment Variables (Auto-Configured)
-
-| Variable | Value | Purpose |
-|----------|-------|---------|
-| `DATABASE_URL` | Auto from PostgreSQL | Database connection |
-| `PYTHON_COMMAND` | `python3` | Python scheduler path |
-| `PORT` | Auto by Render | Server port |
-
-### Database Notes
-
-- **Local development:** Uses MySQL (XAMPP) via `config/database.php`
-- **Render deployment:** Uses PostgreSQL automatically via `DATABASE_URL` environment variable
-- **Auto-initialization:** `install.php` runs on startup and creates the schema + sample data if the database is empty
-- **PostgreSQL schema:** `database/schema_postgresql.sql` and `database/sample_data_postgresql.sql`
-
----
-
-## Troubleshooting Deployment
-
-**App shows blank page or 502**
-- Wait 2-3 minutes after deployment (cold start)
-- Check Render dashboard logs for errors
-
-**Database connection failed**
-- Verify `DATABASE_URL` is set in Render dashboard
-- Check PostgreSQL database is in "Available" state
-
-**Python scheduler not found**
-- Verify `PYTHON_COMMAND=python3` is set in environment variables
-- Check Docker build logs for Python installation
-
-**Data disappears after redeploy**
-- Render free tier does not persist disk between deploys
-- The app auto-reinitializes the database on startup
-- PostgreSQL data IS persistent (managed by Render)
-
-**App goes to sleep**
-- The built-in keep-alive should prevent this
-- If it still sleeps, add an external monitor on UptimeRobot
-- Cold start takes ~30 seconds
+If startup fails, check Render logs, verify the MySQL host and database permissions, and confirm the CA file is correct. A free web instance can take time to start after inactivity. The database provider stores the timetable data across deployments.

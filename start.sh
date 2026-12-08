@@ -3,15 +3,9 @@ set -e
 
 echo "=== Starting College Timetable Generator ==="
 
-# Wait a moment for database to be ready
-echo "Waiting for database..."
-sleep 5
-
-# Initialize database if needed (creates tables + sample data on first boot)
-if [ -n "$DATABASE_URL" ]; then
-    echo "Running database initialization..."
-    php /app/install.php || echo "Database initialization skipped (may already exist)"
-fi
+# Refuse to start with an unusable database so Render keeps the healthy release.
+: "${MYSQL_URL:?Configure MYSQL_URL before starting the container}"
+php /app/install.php
 
 # Keep-alive: ping the public URL every 5 minutes so the free tier never sleeps.
 # RENDER_EXTERNAL_URL is injected automatically by Render (e.g. https://xxx.onrender.com).
