@@ -87,7 +87,7 @@ $formTitle = $register ? 'Create an account' : 'Sign in';
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="<?= e(url('assets/css/ledger.css') . '?v=' . filemtime(__DIR__ . '/assets/css/ledger.css')) ?>" rel="stylesheet">
 </head>
-<body class="ledger landing<?= $_SERVER['REQUEST_METHOD'] === 'GET' && !$registered && !isset($_GET['timeout']) ? ' landing-enter' : '' ?>">
+<body class="ledger landing">
     <main class="landing-shell">
         <div class="landing-content">
             <section class="landing-copy" aria-labelledby="landing-title">
