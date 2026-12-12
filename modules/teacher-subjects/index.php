@@ -27,7 +27,8 @@ $config = [
         ['name' => 'subject_id', 'label' => 'subjects', 'column' => 'ts.subject_id', 'options' => $subjectOptions],
     ],
     'list_sql' => 'SELECT ts.*, t.name AS teacher, sub.code, sub.name AS subject FROM teacher_subjects ts JOIN teachers t ON t.id=ts.teacher_id JOIN subjects sub ON sub.id=ts.subject_id',
-    'count_sql' => 'SELECT COUNT(*) FROM teacher_subjects ts', 'search_columns' => ['t.name', 'sub.name', 'sub.code'], 'order' => 't.name, sub.code',
+    'count_sql' => 'SELECT COUNT(*) FROM teacher_subjects ts JOIN teachers t ON t.id=ts.teacher_id JOIN subjects sub ON sub.id=ts.subject_id',
+    'search_columns' => ['t.name', 'sub.name', 'sub.code'], 'order' => 't.name, sub.code',
     'columns' => [
         ['label' => 'Teacher', 'value' => fn($row) => e($row['teacher'])],
         ['label' => 'Subject', 'value' => fn($row) => e($row['code'] . ' - ' . $row['subject'])],

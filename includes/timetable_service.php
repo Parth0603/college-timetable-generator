@@ -122,14 +122,19 @@ function save_generated_timetable(PDO $db, array $scope, array $entries, int $qu
         $timetableId = (int)$db->lastInsertId();
 
         $insertEntry = $db->prepare('INSERT INTO timetable_entries (timetable_id, requirement_id, section_id, subject_id, teacher_id, classroom_id, entry_type, periods_count) VALUES (?,?,?,?,?,?,?,?)');
-        $insertSlot = $db->prepare('INSERT INTO timetable_entry_slots (timetable_entry_id, timetable_id, requirement_id, section_id, teacher_id, classroom_id, working_day_id, time_slot_id, slot_sequence) VALUES (?,?,?,?,?,?,?,?,?)');
+        $slotRows = [];
 
         foreach ($entries as $entry) {
             $insertEntry->execute([$timetableId, (int)$entry['requirement_id'], (int)$entry['section_id'], (int)$entry['subject_id'], (int)$entry['teacher_id'], (int)$entry['classroom_id'], $entry['entry_type'], (int)$entry['periods_count']]);
             $entryId = (int)$db->lastInsertId();
             foreach ($entry['slots'] as $sequence => $slotId) {
-                $insertSlot->execute([$entryId, $timetableId, (int)$entry['requirement_id'], (int)$entry['section_id'], (int)$entry['teacher_id'], (int)$entry['classroom_id'], (int)$entry['day_id'], (int)$slotId, $sequence + 1]);
+                $slotRows[] = [$entryId, $timetableId, (int)$entry['requirement_id'], (int)$entry['section_id'], (int)$entry['teacher_id'], (int)$entry['classroom_id'], (int)$entry['day_id'], (int)$slotId, $sequence + 1];
             }
+        }
+        foreach (array_chunk($slotRows, 250) as $batch) {
+            $values = implode(',', array_fill(0, count($batch), '(?,?,?,?,?,?,?,?,?)'));
+            $insertSlots = $db->prepare('INSERT INTO timetable_entry_slots (timetable_entry_id, timetable_id, requirement_id, section_id, teacher_id, classroom_id, working_day_id, time_slot_id, slot_sequence) VALUES ' . $values);
+            $insertSlots->execute(array_merge(...$batch));
         }
         $db->commit();
         return $timetableId;

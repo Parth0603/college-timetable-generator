@@ -26,7 +26,7 @@ $rows = $db->query('SELECT t.*, ay.name AS academic_year, d.name AS department, 
 $pageTitle = 'Timetable History';
 require __DIR__ . '/../includes/header.php';
 ?>
-<div class="card"><div class="card-header d-flex justify-content-between align-items-center"><strong>Timetable versions</strong><a class="btn btn-primary" href="generate.php">Generate new version</a></div>
+<div class="card"><div class="card-header d-flex justify-content-between align-items-center"><strong>Timetable versions</strong><a class="btn btn-primary" href="<?= e(url('dashboard.php')) ?>">Generate new version</a></div>
 <div class="table-responsive"><table class="table table-hover align-middle mb-0">
 <thead><tr><th>Scope</th><th>Version</th><th>Status</th><th>Entries</th><th>Quality</th><th>Generated</th><th class="text-end">Actions</th></tr></thead>
 <tbody>
@@ -39,7 +39,7 @@ require __DIR__ . '/../includes/header.php';
 <td><?= (int)$row['entries'] ?></td><td><?= (int)$row['quality_score'] ?></td>
 <td><?= e(date('d M Y, h:i A', strtotime($row['generated_at']))) ?></td>
 <td class="text-end"><div class="d-inline-flex gap-1">
-<a class="btn btn-sm btn-outline-primary" href="view.php?timetable_id=<?= (int)$row['id'] ?>">View</a>
+<a class="btn btn-sm btn-outline-primary" href="<?= e(url('dashboard.php')) ?>?spread=timetable&amp;timetable_id=<?= (int)$row['id'] ?>">View</a>
 <?php if ($row['status'] === 'DRAFT'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="publish"><input type="hidden" name="id" value="<?= (int)$row['id'] ?>"><button class="btn btn-sm btn-outline-success">Publish</button></form><?php endif; ?>
 <?php if ($row['status'] !== 'ARCHIVED'): ?><form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="archive"><input type="hidden" name="id" value="<?= (int)$row['id'] ?>"><button class="btn btn-sm btn-outline-danger">Archive</button></form><?php endif; ?>
 </div></td>

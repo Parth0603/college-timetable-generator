@@ -4,11 +4,10 @@ declare(strict_types=1);
 function validate_manual_allocation(PDO $db, int $timetableId, int $entryId, int $dayId, int $teacherId, int $classroomId, array $slotIds): array
 {
     $errors = [];
-    $entry = fetch_one($db, 'SELECT te.*, sr.weekly_lectures, sr.periods_per_session, sr.room_type, sec.semester_id, sec.student_count, sub.is_practical, sub.id AS subject_identifier FROM timetable_entries te JOIN subject_requirements sr ON sr.id=te.requirement_id JOIN sections sec ON sec.id=te.section_id JOIN subjects sub ON sub.id=te.subject_id WHERE te.id=? AND te.timetable_id=?', [$entryId, $timetableId]);
+    $entry = fetch_one($db, 'SELECT te.*, t.academic_year_id, sr.periods_per_session, sr.room_type, sec.student_count FROM timetable_entries te JOIN timetables t ON t.id=te.timetable_id JOIN subject_requirements sr ON sr.id=te.requirement_id JOIN sections sec ON sec.id=te.section_id WHERE te.id=? AND te.timetable_id=?', [$entryId, $timetableId]);
     if (!$entry) return ['The timetable entry does not exist.'];
 
-    $timetable = timetable_scope($db, $timetableId);
-    $day = fetch_one($db, 'SELECT * FROM working_days WHERE id=? AND academic_year_id=?', [$dayId, (int)$timetable['academic_year_id']]);
+    $day = fetch_one($db, 'SELECT id FROM working_days WHERE id=? AND academic_year_id=?', [$dayId, (int)$entry['academic_year_id']]);
     if (!$day) $errors[] = 'Selected working day is invalid for this timetable.';
 
     $teacher = fetch_one($db, 'SELECT t.*, ts.id AS assignment_id FROM teachers t LEFT JOIN teacher_subjects ts ON ts.teacher_id=t.id AND ts.subject_id=? WHERE t.id=?', [(int)$entry['subject_id'], $teacherId]);
@@ -17,17 +16,19 @@ function validate_manual_allocation(PDO $db, int $timetableId, int $entryId, int
     if (!$room) $errors[] = 'Selected classroom is unavailable.';
 
     $slotRows = [];
-    foreach ($slotIds as $slotId) {
-        $slot = fetch_one($db, 'SELECT * FROM time_slots WHERE id=? AND academic_year_id=?', [(int)$slotId, (int)$timetable['academic_year_id']]);
-        if (!$slot) {
-            $errors[] = 'One or more selected time slots are invalid.';
-            continue;
-        }
+    if ($slotIds) {
+        $markers = implode(',', array_fill(0, count($slotIds), '?'));
+        $slotRows = fetch_all($db, 'SELECT ts.id, ts.slot_order, ts.is_break, ta.is_available FROM time_slots ts
+            LEFT JOIN teacher_availability ta ON ta.time_slot_id=ts.id AND ta.teacher_id=? AND ta.working_day_id=?
+            WHERE ts.academic_year_id=? AND ts.id IN (' . $markers . ') ORDER BY ts.slot_order',
+            [$teacherId, $dayId, (int)$entry['academic_year_id'], ...$slotIds]);
+    }
+    if (count($slotRows) !== count($slotIds)) $errors[] = 'One or more selected time slots are invalid.';
+    foreach ($slotRows as $slot) {
         if ((int)$slot['is_break'] === 1) $errors[] = 'HC-09: lectures cannot be placed in a break period.';
-        $slotRows[] = $slot;
+        if ($teacher && (int)$slot['is_available'] !== 1) $errors[] = 'HC-04: selected teacher is unavailable at this time.';
     }
 
-    usort($slotRows, fn($first, $second) => (int)$first['slot_order'] <=> (int)$second['slot_order']);
     for ($index = 1; $index < count($slotRows); $index++) {
         if ((int)$slotRows[$index]['slot_order'] !== (int)$slotRows[$index - 1]['slot_order'] + 1) {
             $errors[] = 'HC-08: selected periods must be consecutive.';
@@ -52,7 +53,6 @@ function validate_manual_allocation(PDO $db, int $timetableId, int $entryId, int
             if ((int)$busy['classroom_id'] === $classroomId) $errors[] = 'HC-02: selected classroom is already occupied at this time.';
             if ((int)$busy['section_id'] === (int)$entry['section_id']) $errors[] = 'HC-03: selected section already has a lecture at this time.';
         }
-        if ($teacher && !teacher_is_available($db, $teacherId, $dayId, (int)$slotId)) $errors[] = 'HC-04: selected teacher is unavailable at this time.';
     }
 
     if ($teacher) {
@@ -69,29 +69,31 @@ function validate_manual_allocation(PDO $db, int $timetableId, int $entryId, int
     return array_values(array_unique($errors));
 }
 
-function teacher_is_available(PDO $db, int $teacherId, int $dayId, int $slotId): bool
-{
-    $statement = $db->prepare('SELECT is_available FROM teacher_availability WHERE teacher_id=? AND working_day_id=? AND time_slot_id=?');
-    $statement->execute([$teacherId, $dayId, $slotId]);
-    $row = $statement->fetch();
-    return $row && (int)$row['is_available'] === 1;
-}
-
-function save_manual_allocation(PDO $db, int $timetableId, int $entryId, int $dayId, int $teacherId, int $classroomId, array $slotIds): void
+function save_manual_allocation(PDO $db, int $timetableId, int $entryId, int $dayId, int $teacherId, int $classroomId, array $slotIds): array
 {
     $db->beginTransaction();
     try {
+        // Serialize validation and writes for edits to the same version.
+        fetch_one($db, 'SELECT id FROM timetables WHERE id=? FOR UPDATE', [$timetableId]);
+        $errors = validate_manual_allocation($db, $timetableId, $entryId, $dayId, $teacherId, $classroomId, $slotIds);
+        if ($errors) {
+            $db->rollBack();
+            return $errors;
+        }
         $entry = fetch_one($db, 'SELECT * FROM timetable_entries WHERE id=? AND timetable_id=?', [$entryId, $timetableId]);
         if (!$entry) throw new RuntimeException('Timetable entry not found.');
-        $statement = $db->prepare('UPDATE timetable_entries SET teacher_id=?, classroom_id=? WHERE id=?');
-        $statement->execute([$teacherId, $classroomId, $entryId]);
+        $statement = $db->prepare('UPDATE timetable_entries SET teacher_id=?, classroom_id=?, periods_count=? WHERE id=?');
+        $statement->execute([$teacherId, $classroomId, count($slotIds), $entryId]);
         $statement = $db->prepare('DELETE FROM timetable_entry_slots WHERE timetable_entry_id=?');
         $statement->execute([$entryId]);
-        $statement = $db->prepare('INSERT INTO timetable_entry_slots (timetable_entry_id, timetable_id, requirement_id, section_id, teacher_id, classroom_id, working_day_id, time_slot_id, slot_sequence) VALUES (?,?,?,?,?,?,?,?,?)');
-        foreach ($slotIds as $sequence => $slotId) {
-            $statement->execute([$entryId, $timetableId, (int)$entry['requirement_id'], (int)$entry['section_id'], $teacherId, $classroomId, $dayId, (int)$slotId, $sequence + 1]);
-        }
+        $markers = implode(',', array_fill(0, count($slotIds), '?'));
+        $statement = $db->prepare('INSERT INTO timetable_entry_slots
+            (timetable_entry_id, timetable_id, requirement_id, section_id, teacher_id, classroom_id, working_day_id, time_slot_id, slot_sequence)
+            SELECT ?,?,?,?,?,?,?,id,ROW_NUMBER() OVER (ORDER BY slot_order)
+            FROM time_slots WHERE id IN (' . $markers . ')');
+        $statement->execute([$entryId, $timetableId, (int)$entry['requirement_id'], (int)$entry['section_id'], $teacherId, $classroomId, $dayId, ...$slotIds]);
         $db->commit();
+        return [];
     } catch (Throwable $exception) {
         $db->rollBack();
         throw $exception;

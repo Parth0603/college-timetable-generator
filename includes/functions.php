@@ -22,7 +22,7 @@ function post_int(string $key, ?int $default = null): ?int
     if (!array_key_exists($key, $_POST) || $_POST[$key] === '') {
         return $default;
     }
-    return filter_var($_POST[$key], FILTER_VALIDATE_INT);
+    return filter_var($_POST[$key], FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE) ?? $default;
 }
 
 function query_int(string $key, ?int $default = null): ?int
@@ -30,7 +30,7 @@ function query_int(string $key, ?int $default = null): ?int
     if (!array_key_exists($key, $_GET) || $_GET[$key] === '') {
         return $default;
     }
-    return filter_var($_GET[$key], FILTER_VALIDATE_INT);
+    return filter_var($_GET[$key], FILTER_VALIDATE_INT, FILTER_NULL_ON_FAILURE) ?? $default;
 }
 
 function option_list(array $rows, $selected = null): string
@@ -55,7 +55,7 @@ function select_options(PDO $db, string $sql, array $params = [], $selected = nu
 function redirect_with_flash(string $url, string $message, string $type = 'success'): void
 {
     flash($message, $type);
-    header('Location: ' . $url);
+    header('Location: ' . $url, true, 303);
     exit;
 }
 

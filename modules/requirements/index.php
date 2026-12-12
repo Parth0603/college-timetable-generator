@@ -38,7 +38,8 @@ $config = [
     'delete_blockers' => ['timetable_entries' => ['column' => 'requirement_id', 'label' => 'timetable entries']],
     'filters' => [['name' => 'section_id', 'label' => 'sections', 'column' => 'sr.section_id', 'options' => $sectionOptions]],
     'list_sql' => 'SELECT sr.*, sec.name AS section, sub.code, sub.name AS subject FROM subject_requirements sr JOIN sections sec ON sec.id=sr.section_id JOIN subjects sub ON sub.id=sr.subject_id',
-    'count_sql' => 'SELECT COUNT(*) FROM subject_requirements sr', 'search_columns' => ['sec.name', 'sub.name', 'sub.code'], 'order' => 'sec.name, sub.code',
+    'count_sql' => 'SELECT COUNT(*) FROM subject_requirements sr JOIN sections sec ON sec.id=sr.section_id JOIN subjects sub ON sub.id=sr.subject_id',
+    'search_columns' => ['sec.name', 'sub.name', 'sub.code'], 'order' => 'sec.name, sub.code',
     'columns' => [
         ['label' => 'Section', 'value' => fn($row) => e($row['section'])],
         ['label' => 'Subject', 'value' => fn($row) => e($row['code'] . ' - ' . $row['subject'])],

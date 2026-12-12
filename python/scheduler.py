@@ -75,6 +75,8 @@ class Scheduler:
             ]
             for index in range(0, len(slots) - periods + 1):
                 selected = slots[index:index + periods]
+                if int(selected[-1]["slot_order"]) - int(selected[0]["slot_order"]) != periods - 1:
+                    continue
                 slot_ids = [int(slot["id"]) for slot in selected]
                 candidates.append((day, slot_ids))
         return candidates
