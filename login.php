@@ -86,25 +86,26 @@ $formTitle = $register ? 'Create an account' : 'Sign in';
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <link href="<?= e(url('assets/css/ledger.css') . '?v=' . filemtime(__DIR__ . '/assets/css/ledger.css')) ?>" rel="stylesheet">
-    <link href="<?= e(url('assets/css/landing.css') . '?v=' . filemtime(__DIR__ . '/assets/css/landing.css')) ?>" rel="stylesheet">
 </head>
-<body class="ledger landing">
+<body class="ledger landing<?= $_SERVER['REQUEST_METHOD'] === 'GET' && !$registered && !isset($_GET['timeout']) ? ' landing-enter' : '' ?>">
     <main class="landing-shell">
-        <div class="landing-book<?= $_SERVER['REQUEST_METHOD'] === 'GET' && !$registered && !isset($_GET['timeout']) ? ' landing-book-opening' : '' ?>">
+        <div class="landing-content">
             <section class="landing-copy" aria-labelledby="landing-title">
-                <p class="landing-kicker">College timetable generator</p>
-                <h1 id="landing-title">Campus <em>Ledger</em></h1>
-                <p class="landing-description">Build weekly timetables, track teaching hours, and share schedules.</p>
-                <div class="landing-grid" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+                <p class="landing-kicker">COLLEGE TIMETABLE GENERATOR</p>
+                <h1 id="landing-title">Campus <em>Ledger.</em></h1>
+                <p class="landing-description">Plan the semester, generate the week, and share the timetable from one desk.</p>
             </section>
             <div class="entry-book">
+                <div class="cover-spine" aria-hidden="true"></div>
                 <section class="access-leaf" id="access" aria-labelledby="access-title">
+                    <div class="access-rule" aria-hidden="true"><span></span></div>
                     <h2 id="access-title"><?= e($formTitle) ?></h2>
+                    <?php if ($register): ?><p class="leaf-intro">View published schedules and download PDFs.</p><?php endif; ?>
                     <?php if ($error): ?><p class="ledger-message error" role="alert"><?= e($error) ?></p>
                     <?php elseif ($registered): ?><p class="ledger-message" role="status">Account created. Sign in with your new password.</p>
                     <?php elseif (isset($_GET['timeout'])): ?><p class="ledger-message" role="status">Your session expired. Sign in again.</p>
                     <?php endif; ?>
-                    <form method="post" action="<?= e(url('login.php') . ($register ? '?mode=register' : '')) ?>" class="access-form">
+                    <form method="post" action="<?= e(url('login.php') . ($register ? '?mode=register' : '')) ?>" class="ledger-form">
                         <?= csrf_field() ?>
                         <label for="username"><?= $register ? 'Username' : 'Username or email' ?></label>
                         <input id="username" name="username" value="<?= e($username) ?>" maxlength="<?= $register ? 60 : 160 ?>" autocomplete="username" required>
