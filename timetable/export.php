@@ -88,14 +88,14 @@ $pageTitle = 'Print Timetable';
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Timetable export · Campus Ledger</title><style>
-body{font-family:Arial,Helvetica,sans-serif;background:#302021;color:#282523;margin:0;padding:24px}
-.sheet{max-width:1120px;margin:auto;padding:clamp(16px,4vw,45px);background:#fbf7ee;border:6px solid #63323b;border-radius:8px}
-h1{color:#772f39}
+body{font-family:Arial,Helvetica,sans-serif;background:#0d1726;color:#212936;margin:0;padding:24px}
+.sheet{max-width:1120px;margin:auto;padding:clamp(16px,4vw,45px);background:#fbf7ee;border:6px solid #1a2d49;border-radius:8px}
+h1{color:#203958}
 h1{margin:0;font-size:22px}h2{margin:4px 0 16px;font-size:15px;color:#333}
 table{width:100%;border-collapse:collapse;table-layout:fixed}th,td{border:1px solid #333;padding:7px;font-size:11px;vertical-align:top}
 th{background:#f0e6d9} .break{background:#fff5e5;text-align:center;font-weight:bold}
 .subject{font-weight:bold}.meta{color:#555;font-size:10px}.toolbar{max-width:1120px;margin:0 auto 16px;text-align:right;gap:8px}
-.toolbar button{border:0;border-radius:3px;background:#772f39;color:#fff;padding:9px 18px;cursor:pointer}
+.toolbar button{border:0;border-radius:3px;background:#203958;color:#fff;padding:9px 18px;cursor:pointer}
 .print-grid{overflow:auto}
 .print-grid table{min-width:650px}
 @media print{.toolbar{display:none} body{padding:0;background:#fff} .sheet{padding:0;background:#fff;border:0} .print-grid{overflow:visible} .print-grid table{min-width:0}}
