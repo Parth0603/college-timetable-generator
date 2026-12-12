@@ -13,73 +13,68 @@ $resourceId = query_int('resource_id', 0);
 $format = in_array($_GET['format'] ?? 'print', ['print','pdf','html'], true) ? ($_GET['format'] ?? 'print') : 'print';
 
 $db = db();
-if (!$timetableId) {
+$teacherId = current_teacher_id();
+if ($teacherId && ($mode !== 'teacher' || $resourceId !== $teacherId)) {
+    http_response_code(403);
+    exit('Teachers can only export their own timetable.');
+}
+
+$version = fetch_one($db, 'SELECT semester_id, status FROM timetables WHERE id=?', [$timetableId]);
+if (!$version || (!is_admin() && $version['status'] !== 'PUBLISHED')) {
     http_response_code(404);
     exit('Timetable not found.');
 }
 
-if (!is_admin()) {
-    $published = fetch_one($db, "SELECT semester_id FROM timetables WHERE id=? AND status='PUBLISHED'", [$timetableId]);
-    if (!$published) {
-        http_response_code(404);
-        exit('Timetable not found.');
-    }
-    $resources = timetable_resources($db, $timetableId, (int)$published['semester_id'], $mode);
-    if (!in_array($resourceId, array_map('intval', array_column($resources, 'id')), true)) {
-        http_response_code(404);
-        exit('Timetable resource not found.');
-    }
+$resources = array_column(timetable_resources($db, $timetableId, (int)$version['semester_id'], $mode), 'label', 'id');
+if (!isset($resources[$resourceId])) {
+    http_response_code(404);
+    exit('Timetable resource not found.');
 }
 
 [$scope, $days, $slots, $cells] = timetable_grid($db, $timetableId, $mode, $resourceId);
-$resourceName = 'All';
-if ($mode === 'section') {
-    $resource = fetch_one(db(), 'SELECT name FROM sections WHERE id=?', [$resourceId]);
-    $resourceName = $resource['name'] ?? 'Unknown section';
-} elseif ($mode === 'teacher') {
-    $resource = fetch_one(db(), 'SELECT name FROM teachers WHERE id=?', [$resourceId]);
-    $resourceName = $resource['name'] ?? 'Unknown teacher';
-} else {
-    $resource = fetch_one(db(), 'SELECT name FROM classrooms WHERE id=?', [$resourceId]);
-    $resourceName = $resource['name'] ?? 'Unknown room';
-}
+$resourceName = $resources[$resourceId];
 
 if ($format === 'pdf') {
     $pdf = new SimplePdf();
-    $pdf->text(30, 550, COLLEGE_NAME, 18, true);
-    $pdf->text(30, 529, 'Department of ' . $scope['department'] . ' | ' . $scope['academic_year'] . ' | ' . $scope['semester'], 10);
-    $pdf->text(30, 513, ucfirst($mode) . ' timetable: ' . $resourceName, 11, true);
-
     $left = 28;
-    $top = 480;
-    $timeWidth = 78;
-    $dayWidth = (842 - $left - $timeWidth) / max(1, count($days));
-    $rowHeight = 60;
-    $pdf->cell($left, $top, $timeWidth, $rowHeight, 'Time', true);
-    foreach ($days as $index => $day) {
-        $pdf->cell($left + $timeWidth + ($index * $dayWidth), $top, $dayWidth, $rowHeight, $day['day_name'], true);
-    }
-
-    $y = $top - $rowHeight;
-    foreach ($slots as $slot) {
-        $pdf->cell($left, $y, $timeWidth, $rowHeight, $slot['label'] . ' ' . date('h:i A', strtotime($slot['start_time'])), false);
+    $top = 484;
+    $timeWidth = 94;
+    $dayWidth = (842 - 2 * $left - $timeWidth) / max(1, count($days));
+    $rowHeight = 62;
+    $pages = array_chunk($slots, 7) ?: [[]];
+    foreach ($pages as $pageNumber => $pageSlots) {
+        $pdf->text($left, 555, COLLEGE_NAME, 18, true);
+        $pdf->text($left, 535, $scope['department'] . ' | ' . $scope['academic_year'] . ' | ' . $scope['semester'], 10);
+        $pdf->text($left, 519, ucfirst($mode) . ' timetable: ' . $resourceName, 11, true);
+        $pdf->cell($left, $top, $timeWidth, 25, 'Time', true);
         foreach ($days as $index => $day) {
-            $items = $cells[(int)$day['id']][(int)$slot['id']] ?? [];
-            if ((int)$slot['is_break'] === 1) {
-                $text = 'BREAK';
-            } elseif ($items) {
-                $first = $items[0];
-                $text = $first['subject_name'] . ' / ' . $first['teacher_name'] . ' / ' . $first['room_name'];
-                if ($mode !== 'section') $text .= ' / ' . $first['section_name'];
-            } else {
-                $text = '-';
-            }
-            $pdf->cell($left + $timeWidth + ($index * $dayWidth), $y, $dayWidth, $rowHeight, $text, false);
+            $pdf->cell($left + $timeWidth + $index * $dayWidth, $top, $dayWidth, 25, $day['day_name'], true);
         }
-        $y -= $rowHeight;
-    }
 
-    $pdf->text(30, 22, 'Version v' . $scope['version_number'] . ' | Status: ' . $scope['status'] . ' | Generated: ' . date('d M Y h:i A', strtotime($scope['generated_at'])), 7);
+        $y = $top - $rowHeight;
+        foreach ($pageSlots as $slot) {
+            $time = substr($slot['start_time'], 0, 5) . ' - ' . substr($slot['end_time'], 0, 5);
+            $pdf->cell($left, $y, $timeWidth, $rowHeight, $time . "\n" . $slot['label']);
+            foreach ($days as $index => $day) {
+                $entry = $cells[(int)$day['id']][(int)$slot['id']][0] ?? null;
+                $text = '-';
+                if ((int)$slot['is_break'] === 1) {
+                    $text = 'Break';
+                } elseif ($entry) {
+                    $details = [$entry['code'] . ' ' . $entry['subject_name']];
+                    if ($mode !== 'teacher') $details[] = $entry['teacher_name'];
+                    if ($mode !== 'classroom') $details[] = $entry['room_name'];
+                    if ($mode !== 'section') $details[] = $entry['section_name'];
+                    $text = implode("\n", $details);
+                }
+                $pdf->cell($left + $timeWidth + $index * $dayWidth, $y, $dayWidth, $rowHeight, $text);
+            }
+            $y -= $rowHeight;
+        }
+        $pdf->text($left, 27, 'Version v' . $scope['version_number'] . ' | ' . $scope['status'] . ' | Generated: ' . date('d M Y h:i A', strtotime($scope['generated_at'])), 8);
+        $pdf->text(751, 27, 'Page ' . ($pageNumber + 1) . ' of ' . count($pages), 8);
+        $pdf->finishPage();
+    }
     $pdf->output('timetable-' . $mode . '-' . $timetableId . '.pdf');
 }
 

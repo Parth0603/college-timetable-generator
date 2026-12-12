@@ -99,6 +99,7 @@ a.grid-entry:hover{text-decoration:underline}
 .report-checks li{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding:.7rem 0;font-size:.79rem}
 .report-checks .passed{color:#345538}
 .report-checks .failed{color:#922e3b}
+.report-progress-link{display:inline-block;margin:.5rem .7rem;color:var(--navy);font-weight:650}
 .opening-cover,.turn-sheet,.stationary-sheet{position:absolute;pointer-events:none}
 .opening-cover{display:none}
 .book.is-opening .opening-cover{display:grid;place-items:center;z-index:4;inset:9px 10px 12px 50%;transform-origin:left;backface-visibility:hidden;border-radius:0 7px 7px 0;background:linear-gradient(90deg,var(--navy-deep),transparent 14%),var(--cover);border:1px solid var(--cover-edge);color:var(--brass);animation:cover-open 940ms var(--ease) both}

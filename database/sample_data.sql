@@ -1,6 +1,7 @@
 -- Realistic sample data for immediate demonstration.
 USE timetable_generator;
 SET FOREIGN_KEY_CHECKS = 0;
+TRUNCATE TABLE lecture_completions;
 TRUNCATE TABLE timetable_entry_slots;
 TRUNCATE TABLE timetable_entries;
 TRUNCATE TABLE timetables;
@@ -43,15 +44,15 @@ INSERT INTO teachers (id, department_id, name, email, phone, short_code, max_wee
 (5, 1, 'Dr. Sneha Rao', 'sneha.rao@college.edu', '9810055555', 'SR', 12, 4),
 (6, 1, 'Prof. Vikram Singh', 'vikram.singh@college.edu', '9810066666', 'VS', 12, 4);
 
-INSERT INTO subjects (id, department_id, semester_id, code, name, is_practical, default_weekly_lectures, periods_per_session) VALUES
-(1, 1, 1, 'CS301', 'Database Management Systems', 0, 3, 1),
-(2, 1, 1, 'CS302', 'Data Structures', 0, 3, 1),
-(3, 1, 1, 'CS303', 'Operating Systems', 0, 3, 1),
-(4, 1, 1, 'CS304', 'Computer Networks', 0, 3, 1),
-(5, 1, 1, 'CS305', 'Discrete Mathematics', 0, 3, 1),
-(6, 1, 1, 'CS306', 'DBMS Laboratory', 1, 1, 2),
-(7, 1, 1, 'CS307', 'Data Structures Laboratory', 1, 1, 2),
-(8, 1, 1, 'CS308', 'Professional Communication', 0, 2, 1);
+INSERT INTO subjects (id, department_id, semester_id, code, name, is_practical, default_weekly_lectures, periods_per_session, semester_hours) VALUES
+(1, 1, 1, 'CS301', 'Database Management Systems', 0, 3, 1, 45),
+(2, 1, 1, 'CS302', 'Data Structures', 0, 3, 1, 45),
+(3, 1, 1, 'CS303', 'Operating Systems', 0, 3, 1, 45),
+(4, 1, 1, 'CS304', 'Computer Networks', 0, 3, 1, 45),
+(5, 1, 1, 'CS305', 'Discrete Mathematics', 0, 3, 1, 45),
+(6, 1, 1, 'CS306', 'DBMS Laboratory', 1, 1, 2, 30),
+(7, 1, 1, 'CS307', 'Data Structures Laboratory', 1, 1, 2, 30),
+(8, 1, 1, 'CS308', 'Professional Communication', 0, 2, 1, 30);
 
 INSERT INTO teacher_subjects (teacher_id, subject_id) VALUES
 (1,1),(1,6),(2,2),(2,7),(3,3),(4,4),(5,5),(6,8);

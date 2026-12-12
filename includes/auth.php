@@ -28,7 +28,7 @@ function account_required(): void
 {
     start_secure_session();
 
-    if (empty($_SESSION['admin_id']) && empty($_SESSION['account_id'])) {
+    if (!is_admin() && empty($_SESSION['account_id']) && !current_teacher_id()) {
         header('Location: ' . BASE_PATH . '/login.php');
         exit;
     }
@@ -47,6 +47,11 @@ function account_required(): void
 function is_admin(): bool
 {
     return !empty($_SESSION['admin_id']);
+}
+
+function current_teacher_id(): int
+{
+    return (int)($_SESSION['teacher_id'] ?? 0);
 }
 
 function current_admin(): ?array

@@ -6,6 +6,7 @@ CREATE DATABASE IF NOT EXISTS timetable_generator
 USE timetable_generator;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS lecture_completions;
 DROP TABLE IF EXISTS timetable_entry_slots;
 DROP TABLE IF EXISTS timetable_entries;
 DROP TABLE IF EXISTS timetables;
@@ -93,6 +94,7 @@ CREATE TABLE teachers (
   department_id INT UNSIGNED NOT NULL,
   name VARCHAR(120) NOT NULL,
   email VARCHAR(160) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NULL,
   phone VARCHAR(20) NULL,
   short_code VARCHAR(12) NOT NULL UNIQUE,
   max_weekly_load TINYINT UNSIGNED NOT NULL DEFAULT 20,
@@ -113,12 +115,28 @@ CREATE TABLE subjects (
   is_practical TINYINT(1) NOT NULL DEFAULT 0,
   default_weekly_lectures TINYINT UNSIGNED NOT NULL DEFAULT 3,
   periods_per_session TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  semester_hours SMALLINT UNSIGNED NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_subjects_department FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT ON UPDATE CASCADE,
   CONSTRAINT fk_subjects_semester FOREIGN KEY (semester_id) REFERENCES semesters(id) ON DELETE RESTRICT ON UPDATE CASCADE,
   INDEX idx_subjects_semester (semester_id),
   CONSTRAINT chk_subject_counts CHECK (default_weekly_lectures > 0 AND periods_per_session > 0 AND periods_per_session <= 4)
+) ENGINE=InnoDB;
+
+CREATE TABLE lecture_completions (
+  section_id INT UNSIGNED NOT NULL,
+  subject_id INT UNSIGNED NOT NULL,
+  lecture_date DATE NOT NULL,
+  start_time TIME NOT NULL,
+  end_time TIME NOT NULL,
+  duration_seconds INT UNSIGNED NOT NULL,
+  recorded_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (section_id, lecture_date, start_time),
+  INDEX idx_completion_subject (subject_id, section_id),
+  CONSTRAINT fk_completion_section FOREIGN KEY (section_id) REFERENCES sections(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT fk_completion_subject FOREIGN KEY (subject_id) REFERENCES subjects(id) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT chk_completion_duration CHECK (duration_seconds > 0 AND start_time < end_time)
 ) ENGINE=InnoDB;
 
 CREATE TABLE teacher_subjects (

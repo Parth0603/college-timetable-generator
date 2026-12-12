@@ -8,24 +8,40 @@ declare(strict_types=1);
 class SimplePdf
 {
     private array $content = [];
+    private array $pages = [];
     private float $width = 842;
     private float $height = 595;
 
     public function text(float $x, float $y, string $text, float $size = 10, bool $bold = false): void
     {
+        $this->encodedText($x, $y, $this->encode($text), $size, $bold);
+    }
+
+    private function encode(string $text): string
+    {
+        if (function_exists('iconv')) {
+            $converted = iconv('UTF-8', 'Windows-1252//TRANSLIT', $text);
+            if ($converted !== false) return $converted;
+        }
+        return preg_replace('/[^\x00-\x7f]/u', '?', $text) ?? '';
+    }
+
+    private function encodedText(float $x, float $y, string $text, float $size, bool $bold): void
+    {
         $font = $bold ? '/F2' : '/F1';
+        $text = preg_replace('/[\x00-\x1f]/', ' ', $text);
         $escaped = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $text);
-        $this->content[] = sprintf('BT %s %.1f Tf %.1f %.1f Td (%s) Tj ET', $font, $size, $x, $y, $escaped);
+        $this->content[] = sprintf('BT 0.13 0.22 0.35 rg %s %.1F Tf %.1F %.1F Td (%s) Tj ET', $font, $size, $x, $y, $escaped);
     }
 
     public function line(float $x1, float $y1, float $x2, float $y2, float $width = .5): void
     {
-        $this->content[] = sprintf('%.1f w %.1f %.1f m %.1f %.1f l S', $width, $x1, $y1, $x2, $y2);
+        $this->content[] = sprintf('0.68 0.73 0.79 RG %.1F w %.1F %.1F m %.1F %.1F l S', $width, $x1, $y1, $x2, $y2);
     }
 
     public function rect(float $x, float $y, float $width, float $height, string $color = '1 1 1'): void
     {
-        $this->content[] = sprintf('%s rg %.1f %.1f %.1f %.1f re f', $color, $x, $y, $width, $height);
+        $this->content[] = sprintf('%s rg %.1F %.1F %.1F %.1F re f', $color, $x, $y, $width, $height);
         $this->line($x, $y, $x + $width, $y);
         $this->line($x, $y + $height, $x + $width, $y + $height);
         $this->line($x, $y, $x, $y + $height);
@@ -34,45 +50,50 @@ class SimplePdf
 
     public function cell(float $x, float $y, float $width, float $height, string $text, bool $header = false): void
     {
-        $color = $header ? '0.93 0.95 1' : '1 1 1';
+        $color = $header ? '0.90 0.93 0.96' : '1 1 1';
         $this->rect($x, $y, $width, $height, $color);
-        $lines = $this->wrap($text, (int)max(12, ($width - 8) / 4.6));
-        $startY = $y + $height - 13;
+        $size = $header ? 8.5 : 8;
+        $characters = (int)(($width - 12) / ($size * .75));
+        $lines = [];
+        foreach (explode("\n", $this->encode($text)) as $paragraph) {
+            array_push($lines, ...explode("\n", wordwrap($paragraph, $characters, "\n", true)));
+        }
+        $startY = $y + $height - 12;
+        $lineHeight = 9;
+        $maxLines = 1 + (int)floor(($height - 17) / $lineHeight);
+        if (count($lines) > $maxLines) {
+            $lines = array_slice($lines, 0, $maxLines);
+            $lines[$maxLines - 1] = rtrim(substr($lines[$maxLines - 1], 0, $characters - 3)) . '...';
+        }
         foreach ($lines as $index => $line) {
-            if ($index > 2) break;
-            $this->text($x + 3, $startY - ($index * 10), $line, $header ? 7.5 : 6.8, $header);
+            $this->encodedText($x + 5, $startY - ($index * $lineHeight), $line, $size, $header);
         }
     }
 
-    private function wrap(string $text, int $characters): array
+    public function finishPage(): void
     {
-        $words = preg_split('/\s+/', trim($text)) ?: [];
-        $lines = [];
-        $line = '';
-        foreach ($words as $word) {
-            if (strlen($line . ' ' . $word) > $characters) {
-                if ($line !== '') $lines[] = $line;
-                $line = $word;
-            } else {
-                $line = trim($line . ' ' . $word);
-            }
-        }
-        if ($line !== '') $lines[] = $line;
-        return $lines ?: [''];
+        $this->pages[] = implode("\n", $this->content);
+        $this->content = [];
     }
 
     public function output(string $filename): void
     {
-        $stream = implode("\n", $this->content);
-        $pageId = 3;
+        if ($this->content) $this->finishPage();
         $objects = [
             1 => "<< /Type /Catalog /Pages 2 0 R >>",
-            2 => "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            3 => sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.1f %.1f] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>", $this->width, $this->height),
-            4 => "<< /Length " . strlen($stream) . " >>\nstream\n" . $stream . "\nendstream",
-            5 => "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-            6 => "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+            2 => '',
+            3 => "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+            4 => "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",
         ];
+        $kids = [];
+        foreach ($this->pages as $stream) {
+            $pageId = count($objects) + 1;
+            $streamId = $pageId + 1;
+            $kids[] = "$pageId 0 R";
+            $objects[$pageId] = sprintf('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.1F %.1F] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>', $this->width, $this->height, $streamId);
+            $objects[$streamId] = "<< /Length " . strlen($stream) . " >>\nstream\n" . $stream . "\nendstream";
+        }
+        $objects[2] = '<< /Type /Pages /Kids [' . implode(' ', $kids) . '] /Count ' . count($kids) . ' >>';
 
         $pdf = "%PDF-1.4\n";
         $offsets = [];

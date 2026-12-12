@@ -24,7 +24,7 @@ $config = [
         if ($statement->fetch()) $errors[] = 'This section already exists in the selected semester.';
         return $errors;
     },
-    'delete_blockers' => ['subject_requirements' => ['column' => 'section_id', 'label' => 'subject requirements'], 'timetable_entries' => ['column' => 'section_id', 'label' => 'timetable entries']],
+    'delete_blockers' => ['subject_requirements' => ['column' => 'section_id', 'label' => 'subject requirements'], 'timetable_entries' => ['column' => 'section_id', 'label' => 'timetable entries'], 'lecture_completions' => ['column' => 'section_id', 'label' => 'recorded lectures']],
     'filters' => [['name' => 'semester_id', 'label' => 'semesters', 'column' => 'sec.semester_id', 'options' => $semesterOptions]],
     'list_sql' => 'SELECT sec.*, s.name AS semester, ay.name AS academic_year, d.name AS department FROM sections sec JOIN semesters s ON s.id=sec.semester_id JOIN academic_years ay ON ay.id=s.academic_year_id JOIN departments d ON d.id=s.department_id',
     'count_sql' => 'SELECT COUNT(*) FROM sections sec', 'search_columns' => ['sec.name'], 'order' => 'ay.start_date DESC, d.name, s.semester_number, sec.name',

@@ -15,7 +15,7 @@ A complete DBMS minor project for automatically generating conflict-free college
 
 ## Project Overview
 
-The application has a single Administrator role. The administrator manages academic years, departments, semesters, sections, teachers, subjects, teacher-subject assignments, classrooms, laboratories, working days, time slots, teacher availability, and weekly subject requirements.
+Administrators manage academic records, scheduling rules, and timetable versions. Teachers with a configured password sign in with their email to view and export their assigned classes from published timetables. Visitors can sign up to view published schedules.
 
 When a timetable is generated, PHP loads the selected department/academic year/semester scope from MySQL and sends it as JSON to Python. Python expands every weekly requirement into individual lecture sessions and schedules all sections together using backtracking with the Minimum Remaining Values (MRV) heuristic. PHP validates the returned schedule and saves it in one database transaction.
 
@@ -156,8 +156,12 @@ Campus Ledger opens as a two-spread book. Administrators use **Setup** and
 Visitors can create an account with a username and password. These accounts can
 view and export published timetables. Use **Version history** to publish a draft.
 
-If upgrading an existing local MySQL database, run `php install.php` once to add
-the `accounts` table while preserving existing timetable records.
+If upgrading an existing local MySQL database, run `php install.php` to apply
+schema changes while preserving timetable records. Render runs this step at startup.
+
+In **Setup → Teaching resources → Subjects**, set the semester teaching-hour
+target for each subject. After publishing the timetable, open **Reports →
+Teaching progress** to record finished sessions and view totals by section.
 
 The sample data creates:
 
@@ -224,6 +228,7 @@ The schema contains:
 15. `timetable_entries`
 16. `timetable_entry_slots`
 17. `accounts`
+18. `lecture_completions`
 
 The timetable scope includes one academic year, one department, and one semester, but all sections in that semester are scheduled together. Teachers and rooms can therefore be shared safely across sections.
 
@@ -312,7 +317,7 @@ This checks password hashing, transactional CRUD, foreign-key protection, manual
 1. Create a fresh MySQL 8 database with your provider, such as Aiven. Use the database name from the provider’s connection details.
 2. Open the existing Render service’s Environment page. Add the connection URI as the secret variable `MYSQL_URL`. Use `mysql://USER:PASSWORD@HOST:PORT/DATABASE` and keep percent-encoded credentials intact. Choose **Save only** when staging the cutover.
 3. If the provider uses a private CA, upload its CA certificate as the Render secret file `mysql-ca.pem`. The app verifies the server certificate against that file, or the system CA bundle for a publicly trusted provider.
-4. Deploy the tested MySQL commit. Startup creates the 17 tables and seeds sample data in a fresh database. Subsequent starts preserve existing schedules and skip seeding.
+4. Deploy the tested MySQL commit. Startup creates the 18 tables and seeds sample data in a fresh database. Subsequent starts apply missing schema changes, preserve existing schedules, and skip seeding.
 
 ### Release and verify
 

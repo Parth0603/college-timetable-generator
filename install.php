@@ -39,6 +39,12 @@ try {
         foreach ($schema as $statement) {
             $db->exec('CREATE TABLE IF NOT EXISTS ' . substr($statement, strlen('CREATE TABLE ')));
         }
+        if (!$db->query("SHOW COLUMNS FROM subjects LIKE 'semester_hours'")->fetch()) {
+            $db->exec('ALTER TABLE subjects ADD COLUMN semester_hours SMALLINT UNSIGNED NULL');
+        }
+        if (!$db->query("SHOW COLUMNS FROM teachers LIKE 'password_hash'")->fetch()) {
+            $db->exec('ALTER TABLE teachers ADD COLUMN password_hash VARCHAR(255) NULL');
+        }
 
         if ($db->query('SELECT 1 FROM admins LIMIT 1')->fetchColumn()) {
             echo "MySQL database is already initialized.\n";

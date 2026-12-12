@@ -8,6 +8,7 @@ account_required();
 
 $db = db();
 $admin = is_admin();
+$teacherId = current_teacher_id();
 $opening = !empty($_SESSION['book_opening']);
 unset($_SESSION['book_opening']);
 $spread = $admin && ($_GET['spread'] ?? '') !== 'timetable' ? 'setup' : 'timetable';
@@ -25,23 +26,33 @@ if ($admin) {
     $generateViewUrl = $scheduleUrl;
 }
 $publicationFilter = $admin ? '' : "WHERE t.status='PUBLISHED'";
+if ($teacherId) {
+    $publicationFilter .= ' AND EXISTS (SELECT 1 FROM timetable_entries te WHERE te.timetable_id=t.id AND te.teacher_id=?)';
+}
 $versions = fetch_all($db, "SELECT t.id, CONCAT(s.name, ' / v', t.version_number, ' / ', t.status) AS label
-    FROM timetables t JOIN semesters s ON s.id=t.semester_id $publicationFilter ORDER BY t.generated_at DESC, t.id DESC");
+    FROM timetables t JOIN semesters s ON s.id=t.semester_id $publicationFilter ORDER BY t.generated_at DESC, t.id DESC",
+    $teacherId ? [$teacherId] : []);
 $timetableId = (int)($versions[0]['id'] ?? 0);
 $requestedId = filter_input(INPUT_GET, 'timetable_id', FILTER_VALIDATE_INT);
 if (in_array($requestedId, array_map('intval', array_column($versions, 'id')), true)) $timetableId = $requestedId;
 $modeLabels = ['section' => 'Section', 'teacher' => 'Teacher', 'classroom' => 'Room'];
-$mode = $_GET['mode'] ?? 'section';
+$mode = $teacherId ? 'teacher' : ($_GET['mode'] ?? 'section');
 if (!is_string($mode) || !isset($modeLabels[$mode])) $mode = 'section';
 
 if ($timetableId) {
     $scope = timetable_scope($db, $timetableId);
-    $resources = timetable_resources($db, $timetableId, (int)$scope['semester_id'], $mode);
-    $resourceId = filter_input(INPUT_GET, 'resource_id', FILTER_VALIDATE_INT);
-    if (!in_array($resourceId, array_map('intval', array_column($resources, 'id')), true)) $resourceId = (int)($resources[0]['id'] ?? 0);
+    $resourceId = $teacherId;
+    if (!$teacherId) {
+        $resources = timetable_resources($db, $timetableId, (int)$scope['semester_id'], $mode);
+        $resourceId = filter_input(INPUT_GET, 'resource_id', FILTER_VALIDATE_INT);
+        if (!in_array($resourceId, array_map('intval', array_column($resources, 'id')), true)) $resourceId = (int)($resources[0]['id'] ?? 0);
+    }
     [, $days, $slots, $cells] = timetable_grid($db, $timetableId, $mode, $resourceId);
-    [$checks] = timetable_checks($db, $timetableId, (int)$scope['semester_id']);
-    $sessions = fetch_one($db, 'SELECT COUNT(*) AS sessions, COALESCE(SUM(periods_count), 0) AS periods FROM timetable_entries WHERE timetable_id=?', [$timetableId]);
+    $checks = $teacherId ? [] : timetable_checks($db, $timetableId, (int)$scope['semester_id'])[0];
+    $sessionQuery = 'SELECT COUNT(*) AS sessions, COALESCE(SUM(periods_count), 0) AS periods FROM timetable_entries WHERE timetable_id=?';
+    $sessions = $teacherId
+        ? fetch_one($db, $sessionQuery . ' AND teacher_id=?', [$timetableId, $teacherId])
+        : fetch_one($db, $sessionQuery, [$timetableId]);
     $pdfUrl = url('timetable/export.php') . '?' . http_build_query([
         'timetable_id' => $timetableId, 'mode' => $mode, 'resource_id' => $resourceId, 'format' => 'pdf',
     ]);
@@ -103,18 +114,21 @@ if ($timetableId) {
             <section class="book-leaf left-leaf" aria-labelledby="timetable-heading">
                 <div class="running-head">Campus Ledger <span>Weekly schedule</span></div>
                 <div class="leaf-content">
-                <h2 id="timetable-heading" tabindex="-1">Timetable</h2>
+                <h2 id="timetable-heading" tabindex="-1"><?= $teacherId ? 'My timetable' : 'Timetable' ?></h2>
+                <?php if ($teacherId): ?><p class="leaf-intro"><?= e($_SESSION['teacher_name']) ?></p><?php endif; ?>
                 <?php if ($timetableId): ?>
+                    <?php if (!$teacherId): ?>
                     <div class="view-tabs" aria-label="View timetable by">
                         <?php foreach ($modeLabels as $value => $label): ?>
                             <a href="<?= e($scheduleUrl . '&timetable_id=' . $timetableId . '&mode=' . $value) ?>" data-book-update <?= $value === $mode ? 'aria-current="true"' : '' ?>><?= e($label) ?></a>
                         <?php endforeach; ?>
                     </div>
+                    <?php endif; ?>
                     <form class="book-filters" action="<?= e($bookUrl) ?>" method="get" data-book-filters>
                         <input type="hidden" name="spread" value="timetable">
                         <input type="hidden" name="mode" value="<?= e($mode) ?>">
                         <label>Version<select name="timetable_id"><?= option_list($versions, $timetableId) ?></select></label>
-                        <label><?= e($modeLabels[$mode]) ?><select name="resource_id"><?= option_list($resources, $resourceId) ?></select></label>
+                        <?php if (!$teacherId): ?><label><?= e($modeLabels[$mode]) ?><select name="resource_id"><?= option_list($resources, $resourceId) ?></select></label><?php endif; ?>
                         <button type="submit">Apply</button>
                     </form>
                     <div class="book-grid" tabindex="0" role="region" aria-label="Weekly schedule grid">
@@ -150,7 +164,7 @@ if ($timetableId) {
                     </div>
                     <p class="grid-key"><span></span> Practical session<?= $admin ? ' · Select a session to edit it' : '' ?></p>
                 <?php else: ?>
-                    <p class="leaf-intro"><?= $admin ? 'Generate a draft to view the weekly schedule.' : 'Published timetables will appear here.' ?></p>
+                    <p class="leaf-intro"><?= $admin ? 'Generate a draft to view the weekly schedule.' : ($teacherId ? 'Your assigned classes will appear when an administrator publishes a timetable.' : 'Published timetables will appear here.') ?></p>
                 <?php endif; ?>
                 </div>
                 <div class="leaf-edge">
@@ -168,12 +182,18 @@ if ($timetableId) {
                         <div><dt>Sessions</dt><dd><?= (int)$sessions['sessions'] ?></dd></div>
                         <div><dt>Occupied periods</dt><dd><?= (int)$sessions['periods'] ?></dd></div>
                     </dl>
-                    <ul class="report-checks">
+                    <?php if ($checks): ?><ul class="report-checks">
                         <?php foreach ($checks as [$label, $status]): ?>
                             <li><span><?= e($label) ?></span><strong class="<?= $status === 'Passed' ? 'passed' : 'failed' ?>"><?= $status === 'Passed' ? '✓ ' : '' ?><?= e($status) ?></strong></li>
                         <?php endforeach; ?>
-                    </ul>
+                    </ul><?php endif; ?>
                     <a class="ink-button" href="<?= e($pdfUrl) ?>">Download PDF <span aria-hidden="true">↓</span></a>
+                    <?php if (!$teacherId): ?>
+                    <a class="report-progress-link" href="<?= e(url('timetable/progress.php') . '?' . http_build_query([
+                        'timetable_id' => $timetableId,
+                        'section_id' => $mode === 'section' ? $resourceId : null,
+                    ])) ?>">Teaching progress <span aria-hidden="true">↗</span></a>
+                    <?php endif; ?>
                 <?php else: ?>
                     <p class="leaf-intro">Validation and PDF export will be available when there is a timetable to view.</p>
                 <?php endif; ?>

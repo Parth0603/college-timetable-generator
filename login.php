@@ -5,7 +5,7 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
 start_secure_session();
 
-if (is_admin() || isset($_SESSION['account_id'])) {
+if (is_admin() || isset($_SESSION['account_id']) || current_teacher_id()) {
     header('Location: ' . url('dashboard.php'));
     exit;
 }
@@ -44,7 +44,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif (strlen($username) <= 160 && strlen($password) <= 72 && !str_contains($password, "\0")) {
         $admin = fetch_one($db, 'SELECT * FROM admins WHERE username=? OR email=? LIMIT 1', [$username, $username]);
-        $account = $admin ?: fetch_one($db, 'SELECT id, username, password_hash FROM accounts WHERE username=?', [$username]);
+        $teacher = !$admin && str_contains($username, '@')
+            ? fetch_one($db, 'SELECT id, name, password_hash FROM teachers WHERE email=? AND password_hash IS NOT NULL', [$username])
+            : null;
+        $account = $admin ?: ($teacher ?: fetch_one($db, 'SELECT id, username, password_hash FROM accounts WHERE username=?', [$username]));
         if ($account && password_verify($password, $account['password_hash'])) {
             session_regenerate_id(true);
             $_SESSION = ['last_activity' => time(), 'book_opening' => true];
@@ -52,6 +55,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 unset($admin['password_hash']);
                 $_SESSION['admin_id'] = (int)$admin['id'];
                 $_SESSION['admin'] = $admin;
+            } elseif ($teacher) {
+                $_SESSION['teacher_id'] = (int)$teacher['id'];
+                $_SESSION['teacher_name'] = $teacher['name'];
             } else {
                 $_SESSION['account_id'] = (int)$account['id'];
                 $_SESSION['account_username'] = $account['username'];
