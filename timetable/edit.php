@@ -19,9 +19,7 @@ if (!$timetableId) {
     exit;
 }
 $scope = timetable_scope($db, $timetableId);
-$backToSchedule = ($_GET['from'] ?? '') === 'ledger'
-    ? url('dashboard.php') . '?spread=timetable&timetable_id=' . $timetableId
-    : 'view.php?timetable_id=' . $timetableId;
+$backToSchedule = url('dashboard.php') . '?spread=timetable&timetable_id=' . $timetableId;
 $errors = [];
 
 $entries = fetch_all($db, 'SELECT te.*, sec.name AS section_name, sub.code, sub.name AS subject_name, t.name AS teacher_name, c.name AS classroom_name FROM timetable_entries te JOIN sections sec ON sec.id=te.section_id JOIN subjects sub ON sub.id=te.subject_id JOIN teachers t ON t.id=te.teacher_id JOIN classrooms c ON c.id=te.classroom_id WHERE te.timetable_id=? ORDER BY sec.name, sub.code, te.id', [$timetableId]);
@@ -75,7 +73,6 @@ require __DIR__ . '/../includes/header.php';
 <p class="mb-1 text-muted small">Section</p><strong><?= e($entry['section_name']) ?></strong>
 <p class="mt-3 mb-1 text-muted small">Subject</p><strong><?= e($entry['code'] . ' - ' . $entry['subject_name']) ?></strong>
 <p class="mt-3 mb-1 text-muted small">Current allocation</p><strong><?= e($entry['teacher_name'] . ' / ' . $entry['classroom_name']) ?></strong>
-<div class="mt-3"><a class="btn btn-outline-primary" href="<?= e($backToSchedule) ?>">Back to timetable</a></div>
 </div></div></div>
 <div class="col-xl-8">
 <div class="card"><div class="card-header"><strong>Manual allocation</strong></div><div class="card-body">
