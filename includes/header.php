@@ -14,20 +14,8 @@ $pageTitle = $pageTitle ?? APP_NAME;
 </head>
 <body>
 <a class="visually-hidden-focusable skip-link" href="#main-content">Skip to content</a>
-<div class="app-shell d-flex">
-<?php require __DIR__ . '/sidebar.php'; ?>
-<div class="app-main flex-grow-1">
-<header class="topbar sticky-top d-flex align-items-center justify-content-between">
-    <div class="d-flex align-items-center gap-3">
-        <button class="sidebar-toggle icon-button" type="button" aria-label="Open navigation" aria-controls="app-sidebar" aria-expanded="false"><i class="bi bi-list" aria-hidden="true"></i></button>
-        <span class="topbar-title"><?= e($pageTitle) ?></span>
-    </div>
-    <div class="d-flex align-items-center gap-3">
-        <span class="topbar-user d-none d-md-inline"><i class="bi bi-person-circle" aria-hidden="true"></i> <?= e(current_admin()['name'] ?? 'Administrator') ?></span>
-        <a class="btn btn-outline-secondary btn-sm text-nowrap" href="<?= e(url('logout.php')) ?>">Sign out</a>
-    </div>
-</header>
 <main class="content-grid" id="main-content" tabindex="-1">
+<p class="mb-3"><a href="<?= e(url('dashboard.php') . (str_contains($_SERVER['SCRIPT_NAME'] ?? '', '/timetable/') ? '?spread=timetable' : '')) ?>">← Back to Campus Ledger</a></p>
 <?php if (empty($customPageHeading)): ?>
     <h1 class="page-heading"><?= e($pageTitle) ?></h1>
 <?php endif; ?>

@@ -104,7 +104,7 @@ mysql --version
 3. Import `database/schema.sql`.
 4. Import `database/sample_data.sql`.
 
-The schema creates the `timetable_generator` database, all 16 InnoDB tables, foreign keys, unique constraints, and indexes.
+The schema creates the `timetable_generator` database, all 17 InnoDB tables, foreign keys, unique constraints, and indexes.
 
 ### Option B: Command Prompt
 
@@ -150,6 +150,14 @@ php -S 127.0.0.1:8090
 Then open `http://127.0.0.1:8090/login.php`.
 
 ## Initial Administrator Account
+
+Campus Ledger opens as a two-spread book. Administrators use **Setup** and
+**Generate** to prepare drafts, then **Timetable** and **Reports** to review them.
+Visitors can create an account with a username and password. These accounts can
+view and export published timetables. Use **Version history** to publish a draft.
+
+If upgrading an existing local MySQL database, run `php install.php` once to add
+the `accounts` table while preserving existing timetable records.
 
 The sample data creates:
 
@@ -215,6 +223,7 @@ The schema contains:
 14. `timetables`
 15. `timetable_entries`
 16. `timetable_entry_slots`
+17. `accounts`
 
 The timetable scope includes one academic year, one department, and one semester, but all sections in that semester are scheduled together. Teachers and rooms can therefore be shared safely across sections.
 
@@ -303,7 +312,7 @@ This checks password hashing, transactional CRUD, foreign-key protection, manual
 1. Create a fresh MySQL 8 database with your provider, such as Aiven. Use the database name from the provider’s connection details.
 2. Open the existing Render service’s Environment page. Add the connection URI as the secret variable `MYSQL_URL`. Use `mysql://USER:PASSWORD@HOST:PORT/DATABASE` and keep percent-encoded credentials intact. Choose **Save only** when staging the cutover.
 3. If the provider uses a private CA, upload its CA certificate as the Render secret file `mysql-ca.pem`. The app verifies the server certificate against that file, or the system CA bundle for a publicly trusted provider.
-4. Deploy the tested MySQL commit. Startup creates the 16 tables and seeds sample data in a fresh database. Subsequent starts preserve existing schedules and skip seeding.
+4. Deploy the tested MySQL commit. Startup creates the 17 tables and seeds sample data in a fresh database. Subsequent starts preserve existing schedules and skip seeding.
 
 ### Release and verify
 

@@ -69,6 +69,7 @@ if (generateForm) {
   const button = document.getElementById('generate-button');
   const spinner = button.querySelector('.spinner-border');
   const label = button.querySelector('[data-generate-label]');
+  const idleLabel = label.textContent;
   const hint = document.getElementById('generate-scope-hint');
   const result = document.getElementById('generate-result');
 
@@ -129,13 +130,14 @@ if (generateForm) {
       link.href = viewUrl.href;
       link.textContent = 'Open timetable';
       result.append(link);
+      link.dispatchEvent(new CustomEvent('timetable:generated', {bubbles: true, detail: viewUrl}));
       link.focus();
     } catch {
       showResult('danger', 'Could not reach the scheduler. Please try again.');
     } finally {
       year.disabled = department.disabled = false;
       spinner.classList.add('d-none');
-      label.textContent = 'Generate timetable';
+      label.textContent = idleLabel;
       updateSemesters();
     }
   });

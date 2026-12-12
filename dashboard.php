@@ -3,89 +3,179 @@ declare(strict_types=1);
 require_once __DIR__ . '/config/database.php';
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/functions.php';
-login_required();
+require_once __DIR__ . '/includes/timetable_service.php';
+account_required();
 
 $db = db();
-$stats = [
-    'teachers' => (int)$db->query('SELECT COUNT(*) FROM teachers')->fetchColumn(),
-    'subjects' => (int)$db->query('SELECT COUNT(*) FROM subjects')->fetchColumn(),
-    'classrooms' => (int)$db->query("SELECT COUNT(*) FROM classrooms WHERE room_type = 'CLASSROOM' AND is_active = 1")->fetchColumn(),
-    'labs' => (int)$db->query("SELECT COUNT(*) FROM classrooms WHERE room_type = 'LABORATORY' AND is_active = 1")->fetchColumn(),
-    'sections' => (int)$db->query('SELECT COUNT(*) FROM sections')->fetchColumn(),
-    'timetables' => (int)$db->query('SELECT COUNT(*) FROM timetables')->fetchColumn(),
+$admin = is_admin();
+$opening = !empty($_SESSION['book_opening']);
+unset($_SESSION['book_opening']);
+$spread = $admin && ($_GET['spread'] ?? '') !== 'timetable' ? 'setup' : 'timetable';
+$bookUrl = url('dashboard.php');
+$scheduleUrl = $bookUrl . '?spread=timetable';
+$setup = [
+    'Academic structure' => ['Academic years' => 'academic-years', 'Departments' => 'departments', 'Semesters' => 'semesters', 'Sections' => 'sections'],
+    'Teaching resources' => ['Teachers' => 'teachers', 'Subjects' => 'subjects', 'Teacher assignments' => 'teacher-subjects', 'Classrooms & labs' => 'classrooms'],
+    'Scheduling rules' => ['Working days' => 'working-days', 'Time slots' => 'time-slots', 'Teacher availability' => 'availability', 'Weekly requirements' => 'requirements'],
 ];
+if ($admin) {
+    $years = fetch_all($db, 'SELECT id, name FROM academic_years ORDER BY is_active DESC, start_date DESC');
+    $departments = fetch_all($db, 'SELECT id, name FROM departments ORDER BY name');
+    $semesters = fetch_all($db, 'SELECT id, name, academic_year_id, department_id FROM semesters ORDER BY semester_number');
+    $generateViewUrl = $scheduleUrl;
+}
+$publicationFilter = $admin ? '' : "WHERE t.status='PUBLISHED'";
+$versions = fetch_all($db, "SELECT t.id, CONCAT(s.name, ' / v', t.version_number, ' / ', t.status) AS label
+    FROM timetables t JOIN semesters s ON s.id=t.semester_id $publicationFilter ORDER BY t.generated_at DESC, t.id DESC");
+$timetableId = (int)($versions[0]['id'] ?? 0);
+$requestedId = filter_input(INPUT_GET, 'timetable_id', FILTER_VALIDATE_INT);
+if (in_array($requestedId, array_map('intval', array_column($versions, 'id')), true)) $timetableId = $requestedId;
+$modeLabels = ['section' => 'Section', 'teacher' => 'Teacher', 'classroom' => 'Room'];
+$mode = $_GET['mode'] ?? 'section';
+if (!is_string($mode) || !isset($modeLabels[$mode])) $mode = 'section';
 
-$recent = $db->query('SELECT t.id, t.version_number, t.status, t.generated_at, ay.name AS academic_year, d.name AS department, s.name AS semester FROM timetables t JOIN academic_years ay ON ay.id=t.academic_year_id JOIN departments d ON d.id=t.department_id JOIN semesters s ON s.id=t.semester_id ORDER BY t.generated_at DESC LIMIT 5')->fetchAll();
-
-$pageTitle = 'Dashboard';
-$customPageHeading = true;
-$statLinks = [
-    'teachers' => ['Teachers', 'person-video3', 'modules/teachers/index.php'],
-    'subjects' => ['Subjects', 'book', 'modules/subjects/index.php'],
-    'classrooms' => ['Classrooms', 'door-open', 'modules/classrooms/index.php'],
-    'labs' => ['Laboratories', 'pc-display', 'modules/classrooms/index.php'],
-    'sections' => ['Sections', 'people', 'modules/sections/index.php'],
-    'timetables' => ['Versions', 'calendar3', 'timetable/history.php'],
-];
-require __DIR__ . '/includes/header.php';
+if ($timetableId) {
+    $scope = timetable_scope($db, $timetableId);
+    $resources = timetable_resources($db, $timetableId, (int)$scope['semester_id'], $mode);
+    $resourceId = filter_input(INPUT_GET, 'resource_id', FILTER_VALIDATE_INT);
+    if (!in_array($resourceId, array_map('intval', array_column($resources, 'id')), true)) $resourceId = (int)($resources[0]['id'] ?? 0);
+    [, $days, $slots, $cells] = timetable_grid($db, $timetableId, $mode, $resourceId);
+    [$checks] = timetable_checks($db, $timetableId, (int)$scope['semester_id']);
+    $sessions = fetch_one($db, 'SELECT COUNT(*) AS sessions, COALESCE(SUM(periods_count), 0) AS periods FROM timetable_entries WHERE timetable_id=?', [$timetableId]);
+    $pdfUrl = url('timetable/export.php') . '?' . http_build_query([
+        'timetable_id' => $timetableId, 'mode' => $mode, 'resource_id' => $resourceId, 'format' => 'pdf',
+    ]);
+}
 ?>
-<section class="dashboard-hero" aria-labelledby="dashboard-heading">
-    <div class="hero-content">
-        <h1 id="dashboard-heading">Plan your college timetable</h1>
-        <p>Schedule teachers, rooms, and student sections in one place.</p>
-        <div class="d-flex flex-wrap gap-2">
-            <a class="btn btn-light" href="<?= e(url('timetable/generate.php')) ?>"><i class="bi bi-plus-lg" aria-hidden="true"></i> Generate timetable</a>
-            <?php if ($recent): ?>
-                <a class="btn hero-secondary" href="<?= e(url('timetable/view.php')) ?>">Open latest timetable <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
-            <?php endif; ?>
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="<?= e(csrf_token()) ?>">
+    <title>Campus Ledger · Workspace</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link href="<?= e(url('assets/css/ledger.css')) ?>" rel="stylesheet">
+    <script src="<?= e(url('assets/js/ledger.js')) ?>" defer></script>
+    <script src="<?= e(url('assets/js/app.js')) ?>" defer></script>
+</head>
+<body class="ledger desk">
+<main class="desk-shell">
+    <h1 class="ledger-sr">Campus Ledger workspace</h1>
+    <?php foreach (get_flashes() as $flash): ?><p class="desk-notice" role="status"><?= e($flash['message']) ?></p><?php endforeach; ?>
+    <div class="book<?= $opening ? ' book-opening' : '' ?>" id="workspace-book" data-spread="<?= e($spread) ?>">
+        <?php if ($admin): ?>
+        <div class="book-spread" data-book-spread="setup" <?= $spread !== 'setup' ? 'hidden' : '' ?>>
+            <section class="book-leaf left-leaf" aria-labelledby="setup-heading">
+                <div class="running-head">Campus Ledger <span>Semester planning</span></div>
+                <h2 id="setup-heading" tabindex="-1">Setup</h2>
+                <p class="leaf-intro">Manage the records your timetable is built from.</p>
+                <div class="setup-index">
+                    <?php foreach ($setup as $group => $links): ?>
+                        <details>
+                            <summary><?= e($group) ?></summary>
+                            <ul>
+                                <?php foreach ($links as $label => $module): ?>
+                                    <li><a href="<?= e(url('modules/' . $module . '/index.php')) ?>"><?= e($label) ?> <span aria-hidden="true">↗</span></a></li>
+                                <?php endforeach; ?>
+                            </ul>
+                        </details>
+                    <?php endforeach; ?>
+                </div>
+                <div class="leaf-edge"><a href="<?= e(url('logout.php')) ?>">Sign out</a></div>
+            </section>
+            <section class="book-leaf right-leaf" aria-labelledby="generate-heading">
+                <div class="running-head">Campus Ledger <span>New draft</span></div>
+                <h2 id="generate-heading">Generate</h2>
+                <p class="leaf-intro">Choose a semester to schedule all its sections together.</p>
+                <?php require __DIR__ . '/includes/generate_form.php'; ?>
+                <div class="leaf-edge edge-right"><a class="turn-link" data-turn="timetable" href="<?= e($scheduleUrl) ?>">Timetable &amp; reports <span aria-hidden="true">→</span></a></div>
+            </section>
         </div>
-    </div>
-    <div class="hero-calendar" aria-hidden="true">
-        <?php for ($i = 0; $i < 20; $i++): ?><span></span><?php endfor; ?>
-    </div>
-</section>
-<h2 class="section-heading">Scheduling resources</h2>
-<div class="stat-grid">
-    <?php foreach ($stats as $label => $count): ?>
-        <?php [$name, $icon, $path] = $statLinks[$label]; ?>
-        <a class="stat-card" href="<?= e(url($path)) ?>">
-            <span class="stat-icon"><i class="bi bi-<?= e($icon) ?>" aria-hidden="true"></i></span>
-            <strong class="stat-value"><?= $count ?></strong>
-            <span><?= e($name) ?></span>
-        </a>
-    <?php endforeach; ?>
-</div>
-<div class="row g-4 dashboard-details">
-    <div class="col-xl-8">
-        <section class="card" aria-labelledby="recent-heading"><div class="card-header d-flex flex-wrap gap-2 justify-content-between align-items-center">
-            <h2 class="section-heading mb-0" id="recent-heading">Recent timetables</h2>
-            <a class="text-link" href="<?= e(url('timetable/history.php')) ?>">Version history <i class="bi bi-arrow-right" aria-hidden="true"></i></a>
+        <?php endif; ?>
+        <div class="book-spread" data-book-spread="timetable" <?= $spread !== 'timetable' ? 'hidden' : '' ?>>
+            <section class="book-leaf left-leaf" aria-labelledby="timetable-heading">
+                <div class="running-head">Campus Ledger <span>Weekly schedule</span></div>
+                <h2 id="timetable-heading" tabindex="-1">Timetable</h2>
+                <?php if ($timetableId): ?>
+                    <div class="view-tabs" aria-label="View timetable by">
+                        <?php foreach ($modeLabels as $value => $label): ?>
+                            <a href="<?= e($scheduleUrl . '&timetable_id=' . $timetableId . '&mode=' . $value) ?>" data-book-update <?= $value === $mode ? 'aria-current="true"' : '' ?>><?= e($label) ?></a>
+                        <?php endforeach; ?>
+                    </div>
+                    <form class="book-filters" action="<?= e($bookUrl) ?>" method="get" data-book-filters>
+                        <input type="hidden" name="spread" value="timetable">
+                        <input type="hidden" name="mode" value="<?= e($mode) ?>">
+                        <label>Version<select name="timetable_id"><?= option_list($versions, $timetableId) ?></select></label>
+                        <label><?= e($modeLabels[$mode]) ?><select name="resource_id"><?= option_list($resources, $resourceId) ?></select></label>
+                        <button type="submit">Apply</button>
+                    </form>
+                    <div class="book-grid" tabindex="0" role="region" aria-label="Weekly schedule grid">
+                        <table>
+                            <thead><tr><th scope="col">Time</th><?php foreach ($days as $day): ?><th scope="col" title="<?= e($day['day_name']) ?>"><?= e(substr($day['day_name'], 0, 3)) ?></th><?php endforeach; ?></tr></thead>
+                            <tbody>
+                            <?php foreach ($slots as $slot): ?>
+                                <tr>
+                                    <th scope="row"><?= e(substr($slot['start_time'], 0, 5)) ?></th>
+                                    <?php if ((int)$slot['is_break']): ?>
+                                        <td class="grid-break" colspan="<?= max(1, count($days)) ?>"><?= e($slot['label'] ?: 'Break') ?></td>
+                                    <?php else: ?>
+                                        <?php foreach ($days as $day): ?>
+                                            <td>
+                                                <?php $entries = $cells[(int)$day['id']][(int)$slot['id']] ?? []; ?>
+                                                <?php foreach ($entries as $entry): ?>
+                                                    <?php $tone = (int)$entry['is_practical'] ? 'grid-entry practical' : 'grid-entry'; ?>
+                                                    <?php $detail = $entry['subject_name'] . ' · ' . $entry['teacher_name'] . ' · ' . $entry['room_name'] . ' · ' . $entry['section_name']; ?>
+                                                    <?php if ($admin): ?>
+                                                        <a class="<?= $tone ?>" title="<?= e($detail) ?>" aria-label="<?= e('Edit ' . $detail) ?>" href="<?= e(url('timetable/edit.php') . '?timetable_id=' . $timetableId . '&entry_id=' . $entry['timetable_entry_id'] . '&from=ledger') ?>"><?= e($entry['code']) ?></a>
+                                                    <?php else: ?>
+                                                        <span class="<?= $tone ?>" title="<?= e($detail) ?>"><?= e($entry['code']) ?></span>
+                                                    <?php endif; ?>
+                                                <?php endforeach; ?>
+                                                <?php if (!$entries): ?><span class="grid-free">—<span class="ledger-sr"> Free</span></span><?php endif; ?>
+                                            </td>
+                                        <?php endforeach; ?>
+                                    <?php endif; ?>
+                                </tr>
+                            <?php endforeach; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="grid-key"><span></span> Practical session<?= $admin ? ' · Select a session to edit it' : '' ?></p>
+                <?php else: ?>
+                    <p class="leaf-intro"><?= $admin ? 'Generate a draft to view the weekly schedule.' : 'Published timetables will appear here.' ?></p>
+                <?php endif; ?>
+                <div class="leaf-edge">
+                    <?php if ($admin): ?><a class="turn-link" data-turn="setup" href="<?= e($bookUrl) ?>"><span aria-hidden="true">←</span> Setup &amp; generate</a>
+                    <?php else: ?><a href="<?= e(url('logout.php')) ?>">Sign out</a><?php endif; ?>
+                </div>
+            </section>
+            <section class="book-leaf right-leaf" aria-labelledby="reports-heading">
+                <div class="running-head">Campus Ledger <span>Checks &amp; export</span></div>
+                <h2 id="reports-heading">Reports</h2>
+                <?php if ($timetableId): ?>
+                    <p class="leaf-intro"><?= e($scope['semester']) ?> · v<?= (int)$scope['version_number'] ?> · <?= e(ucfirst(strtolower($scope['status']))) ?></p>
+                    <dl class="report-stats">
+                        <div><dt>Sessions</dt><dd><?= (int)$sessions['sessions'] ?></dd></div>
+                        <div><dt>Occupied periods</dt><dd><?= (int)$sessions['periods'] ?></dd></div>
+                    </dl>
+                    <ul class="report-checks">
+                        <?php foreach ($checks as [$label, $status]): ?>
+                            <li><span><?= e($label) ?></span><strong class="<?= $status === 'Passed' ? 'passed' : 'failed' ?>"><?= $status === 'Passed' ? '✓ ' : '' ?><?= e($status) ?></strong></li>
+                        <?php endforeach; ?>
+                    </ul>
+                    <a class="ink-button" href="<?= e($pdfUrl) ?>">Download PDF <span aria-hidden="true">↓</span></a>
+                <?php else: ?>
+                    <p class="leaf-intro">Validation and PDF export will be available when there is a timetable to view.</p>
+                <?php endif; ?>
+                <?php if ($admin): ?><div class="leaf-edge edge-right"><a href="<?= e(url('timetable/history.php')) ?>">Version history <span aria-hidden="true">↗</span></a></div><?php endif; ?>
+            </section>
         </div>
-            <div class="table-responsive"><table class="table table-hover align-middle mb-0">
-                <thead><tr><th>Semester</th><th>Version</th><th>Status</th><th>Generated</th><th><span class="visually-hidden">Open</span></th></tr></thead>
-                <tbody>
-                <?php if (!$recent): ?><tr><td colspan="5" class="text-center text-muted py-4">Your generated timetables will appear here.</td></tr><?php endif; ?>
-                <?php foreach ($recent as $row): ?>
-                    <tr>
-                        <td><strong><?= e($row['semester']) ?></strong><div class="text-muted small"><?= e($row['department'] . ' · ' . $row['academic_year']) ?></div></td>
-                        <td>v<?= (int)$row['version_number'] ?></td><td><span class="badge status-<?= e(strtolower($row['status'])) ?>"><?= e($row['status']) ?></span></td>
-                        <td><?= e(date('d M Y', strtotime($row['generated_at']))) ?></td>
-                        <td><a class="btn btn-sm btn-outline-primary" href="<?= e(url('timetable/view.php') . '?timetable_id=' . (int)$row['id']) ?>">View</a></td>
-                    </tr>
-                <?php endforeach; ?>
-                </tbody>
-            </table></div>
-        </section>
+        <?php if ($opening): ?><div class="opening-cover" aria-hidden="true"><span class="cover-title">Campus<br><i>Ledger.</i></span></div><?php endif; ?>
     </div>
-    <div class="col-xl-4">
-        <section class="card" aria-labelledby="setup-heading">
-            <div class="card-header"><h2 class="section-heading mb-0" id="setup-heading">Before you generate</h2></div>
-            <div class="card-body setup-links">
-                <a href="<?= e(url('modules/teacher-subjects/index.php')) ?>"><i class="bi bi-person-check" aria-hidden="true"></i><span><strong>Assign teachers</strong><small>Choose who can teach each subject.</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
-                <a href="<?= e(url('modules/requirements/index.php')) ?>"><i class="bi bi-list-check" aria-hidden="true"></i><span><strong>Set weekly requirements</strong><small>Define sessions and lab lengths by section.</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
-                <a href="<?= e(url('modules/availability/index.php')) ?>"><i class="bi bi-clock" aria-hidden="true"></i><span><strong>Set teacher availability</strong><small>Mark when teachers can take classes.</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></a>
-            </div>
-        </section>
-    </div>
-</div>
-<?php require __DIR__ . '/includes/footer.php'; ?>
+    <p class="ledger-sr" id="book-status" role="status"></p>
+</main>
+</body>
+</html>

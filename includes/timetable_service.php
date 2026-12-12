@@ -170,3 +170,41 @@ function timetable_grid(PDO $db, int $timetableId, string $mode, int $resourceId
     }
     return [$scope, $days, $slots, $cells];
 }
+
+function timetable_checks(PDO $db, int $timetableId, int $semesterId): array
+{
+    $conflicts = $db->prepare('SELECT tes.teacher_id, tes.working_day_id, tes.time_slot_id, COUNT(*) AS total FROM timetable_entry_slots tes WHERE tes.timetable_id=? GROUP BY tes.timetable_id, tes.teacher_id, tes.working_day_id, tes.time_slot_id HAVING COUNT(*)>1');
+    $conflicts->execute([$timetableId]);
+    $teacherIssues = $conflicts->fetchAll();
+    $roomConflicts = $db->prepare('SELECT tes.classroom_id, tes.working_day_id, tes.time_slot_id, COUNT(*) AS total FROM timetable_entry_slots tes WHERE tes.timetable_id=? GROUP BY tes.timetable_id, tes.classroom_id, tes.working_day_id, tes.time_slot_id HAVING COUNT(*)>1');
+    $roomConflicts->execute([$timetableId]);
+    $roomIssues = $roomConflicts->fetchAll();
+    $sectionConflicts = $db->prepare('SELECT tes.section_id, tes.working_day_id, tes.time_slot_id, COUNT(*) AS total FROM timetable_entry_slots tes WHERE tes.timetable_id=? GROUP BY tes.timetable_id, tes.section_id, tes.working_day_id, tes.time_slot_id HAVING COUNT(*)>1');
+    $sectionConflicts->execute([$timetableId]);
+    $sectionIssues = $sectionConflicts->fetchAll();
+    $issues = array_merge($teacherIssues, $roomIssues, $sectionIssues);
+    $checks[] = ['Teacher double booking', count($teacherIssues) === 0 ? 'Passed' : 'Failed'];
+    $checks[] = ['Classroom double booking', count($roomIssues) === 0 ? 'Passed' : 'Failed'];
+    $checks[] = ['Section double booking', count($sectionIssues) === 0 ? 'Passed' : 'Failed'];
+    $breaks = $db->prepare('SELECT COUNT(*) FROM timetable_entry_slots tes JOIN time_slots ts ON ts.id=tes.time_slot_id WHERE tes.timetable_id=? AND ts.is_break=1');
+    $breaks->execute([$timetableId]);
+    $checks[] = ['Break-period exclusion', (int)$breaks->fetchColumn() === 0 ? 'Passed' : 'Failed'];
+    $requirements = $db->prepare('SELECT sr.id, sr.weekly_lectures, (SELECT COUNT(*) FROM timetable_entries te WHERE te.timetable_id=? AND te.requirement_id=sr.id) AS scheduled FROM subject_requirements sr JOIN sections sec ON sec.id=sr.section_id WHERE sec.semester_id=?');
+    $requirements->execute([$timetableId, $semesterId]);
+    $lectureCheck = true;
+    foreach ($requirements->fetchAll() as $requirement) if ((int)$requirement['scheduled'] !== (int)$requirement['weekly_lectures']) $lectureCheck = false;
+    $checks[] = ['Weekly lecture requirement count', $lectureCheck ? 'Passed' : 'Failed'];
+    return [$checks, $issues];
+}
+
+function timetable_resources(PDO $db, int $timetableId, int $semesterId, string $mode): array
+{
+    if ($mode === 'section') {
+        $resources = fetch_all($db, 'SELECT id, name AS label FROM sections WHERE semester_id=? ORDER BY name', [$semesterId]);
+    } elseif ($mode === 'teacher') {
+        $resources = fetch_all($db, 'SELECT DISTINCT t.id, t.name AS label FROM teachers t JOIN timetable_entries te ON te.teacher_id=t.id WHERE te.timetable_id=? ORDER BY t.name', [$timetableId]);
+    } else {
+        $resources = fetch_all($db, 'SELECT DISTINCT c.id, c.name AS label FROM classrooms c JOIN timetable_entries te ON te.classroom_id=c.id WHERE te.timetable_id=? ORDER BY c.name', [$timetableId]);
+    }
+    return $resources;
+}

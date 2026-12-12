@@ -5,19 +5,33 @@ require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/functions.php';
 require_once __DIR__ . '/../includes/timetable_service.php';
 require_once __DIR__ . '/../includes/pdf.php';
-login_required();
+account_required();
 
 $timetableId = query_int('timetable_id', 0);
 $mode = in_array($_GET['mode'] ?? 'section', ['section','teacher','classroom'], true) ? ($_GET['mode'] ?? 'section') : 'section';
 $resourceId = query_int('resource_id', 0);
 $format = in_array($_GET['format'] ?? 'print', ['print','pdf','html'], true) ? ($_GET['format'] ?? 'print') : 'print';
 
+$db = db();
 if (!$timetableId) {
     http_response_code(404);
     exit('Timetable not found.');
 }
 
-[$scope, $days, $slots, $cells] = timetable_grid(db(), $timetableId, $mode, $resourceId);
+if (!is_admin()) {
+    $published = fetch_one($db, "SELECT semester_id FROM timetables WHERE id=? AND status='PUBLISHED'", [$timetableId]);
+    if (!$published) {
+        http_response_code(404);
+        exit('Timetable not found.');
+    }
+    $resources = timetable_resources($db, $timetableId, (int)$published['semester_id'], $mode);
+    if (!in_array($resourceId, array_map('intval', array_column($resources, 'id')), true)) {
+        http_response_code(404);
+        exit('Timetable resource not found.');
+    }
+}
+
+[$scope, $days, $slots, $cells] = timetable_grid($db, $timetableId, $mode, $resourceId);
 $resourceName = 'All';
 if ($mode === 'section') {
     $resource = fetch_one(db(), 'SELECT name FROM sections WHERE id=?', [$resourceId]);

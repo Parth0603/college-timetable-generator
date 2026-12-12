@@ -17,9 +17,18 @@ function start_secure_session(): void
 
 function login_required(): void
 {
+    account_required();
+    if (!is_admin()) {
+        http_response_code(403);
+        exit('This action requires an administrator account.');
+    }
+}
+
+function account_required(): void
+{
     start_secure_session();
 
-    if (empty($_SESSION['admin_id'])) {
+    if (empty($_SESSION['admin_id']) && empty($_SESSION['account_id'])) {
         header('Location: ' . BASE_PATH . '/login.php');
         exit;
     }
@@ -33,6 +42,11 @@ function login_required(): void
     }
 
     $_SESSION['last_activity'] = time();
+}
+
+function is_admin(): bool
+{
+    return !empty($_SESSION['admin_id']);
 }
 
 function current_admin(): ?array

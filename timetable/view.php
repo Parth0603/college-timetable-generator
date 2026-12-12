@@ -29,13 +29,7 @@ if (!$timetableId) {
 $scope = timetable_scope($db, $timetableId);
 $mode = in_array($_GET['mode'] ?? 'section', ['section','teacher','classroom'], true) ? ($_GET['mode'] ?? 'section') : 'section';
 
-if ($mode === 'section') {
-    $resources = fetch_all($db, 'SELECT id, name AS label FROM sections WHERE semester_id=? ORDER BY name', [(int)$scope['semester_id']]);
-} elseif ($mode === 'teacher') {
-    $resources = fetch_all($db, 'SELECT DISTINCT t.id, t.name AS label FROM teachers t JOIN timetable_entries te ON te.teacher_id=t.id WHERE te.timetable_id=? ORDER BY t.name', [$timetableId]);
-} else {
-    $resources = fetch_all($db, 'SELECT DISTINCT c.id, c.name AS label FROM classrooms c JOIN timetable_entries te ON te.classroom_id=c.id WHERE te.timetable_id=? ORDER BY c.name', [$timetableId]);
-}
+$resources = timetable_resources($db, $timetableId, (int)$scope['semester_id'], $mode);
 $resourceId = filter_input(INPUT_GET, 'resource_id', FILTER_VALIDATE_INT);
 if (!in_array($resourceId, array_map('intval', array_column($resources, 'id')), true)) {
     $resourceId = (int)($resources[0]['id'] ?? 0);
