@@ -57,8 +57,8 @@ if ($timetableId) {
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link href="<?= e(url('assets/css/ledger.css')) ?>" rel="stylesheet">
-    <script src="<?= e(url('assets/js/ledger.js')) ?>" defer></script>
+    <link href="<?= e(url('assets/css/ledger.css') . '?v=' . filemtime(__DIR__ . '/assets/css/ledger.css')) ?>" rel="stylesheet">
+    <script src="<?= e(url('assets/js/ledger.js') . '?v=' . filemtime(__DIR__ . '/assets/js/ledger.js')) ?>" defer></script>
     <script src="<?= e(url('assets/js/app.js')) ?>" defer></script>
 </head>
 <body class="ledger desk">
@@ -70,6 +70,7 @@ if ($timetableId) {
         <div class="book-spread" data-book-spread="setup" <?= $spread !== 'setup' ? 'hidden' : '' ?>>
             <section class="book-leaf left-leaf" aria-labelledby="setup-heading">
                 <div class="running-head">Campus Ledger <span>Semester planning</span></div>
+                <div class="leaf-content">
                 <h2 id="setup-heading" tabindex="-1">Setup</h2>
                 <p class="leaf-intro">Manage the records your timetable is built from.</p>
                 <div class="setup-index">
@@ -84,13 +85,16 @@ if ($timetableId) {
                         </details>
                     <?php endforeach; ?>
                 </div>
+                </div>
                 <div class="leaf-edge"><a href="<?= e(url('logout.php')) ?>">Sign out</a></div>
             </section>
             <section class="book-leaf right-leaf" aria-labelledby="generate-heading">
                 <div class="running-head">Campus Ledger <span>New draft</span></div>
+                <div class="leaf-content">
                 <h2 id="generate-heading">Generate</h2>
                 <p class="leaf-intro">Choose a semester to schedule all its sections together.</p>
                 <?php require __DIR__ . '/includes/generate_form.php'; ?>
+                </div>
                 <div class="leaf-edge edge-right"><a class="turn-link" data-turn="timetable" href="<?= e($scheduleUrl) ?>">Timetable &amp; reports <span aria-hidden="true">→</span></a></div>
             </section>
         </div>
@@ -98,6 +102,7 @@ if ($timetableId) {
         <div class="book-spread" data-book-spread="timetable" <?= $spread !== 'timetable' ? 'hidden' : '' ?>>
             <section class="book-leaf left-leaf" aria-labelledby="timetable-heading">
                 <div class="running-head">Campus Ledger <span>Weekly schedule</span></div>
+                <div class="leaf-content">
                 <h2 id="timetable-heading" tabindex="-1">Timetable</h2>
                 <?php if ($timetableId): ?>
                     <div class="view-tabs" aria-label="View timetable by">
@@ -147,6 +152,7 @@ if ($timetableId) {
                 <?php else: ?>
                     <p class="leaf-intro"><?= $admin ? 'Generate a draft to view the weekly schedule.' : 'Published timetables will appear here.' ?></p>
                 <?php endif; ?>
+                </div>
                 <div class="leaf-edge">
                     <?php if ($admin): ?><a class="turn-link" data-turn="setup" href="<?= e($bookUrl) ?>"><span aria-hidden="true">←</span> Setup &amp; generate</a>
                     <?php else: ?><a href="<?= e(url('logout.php')) ?>">Sign out</a><?php endif; ?>
@@ -154,6 +160,7 @@ if ($timetableId) {
             </section>
             <section class="book-leaf right-leaf" aria-labelledby="reports-heading">
                 <div class="running-head">Campus Ledger <span>Checks &amp; export</span></div>
+                <div class="leaf-content">
                 <h2 id="reports-heading">Reports</h2>
                 <?php if ($timetableId): ?>
                     <p class="leaf-intro"><?= e($scope['semester']) ?> · v<?= (int)$scope['version_number'] ?> · <?= e(ucfirst(strtolower($scope['status']))) ?></p>
@@ -170,6 +177,7 @@ if ($timetableId) {
                 <?php else: ?>
                     <p class="leaf-intro">Validation and PDF export will be available when there is a timetable to view.</p>
                 <?php endif; ?>
+                </div>
                 <?php if ($admin): ?><div class="leaf-edge edge-right"><a href="<?= e(url('timetable/history.php')) ?>">Version history <span aria-hidden="true">↗</span></a></div><?php endif; ?>
             </section>
         </div>

@@ -50,8 +50,9 @@ async function turnPage(name) {
     sheet.inert = true;
     sheet.setAttribute('aria-hidden', 'true');
     sheet.append(copyLeaf(previous.querySelector(movingSide)), copyLeaf(next.querySelector(stationarySide)));
-    book.style.minHeight = book.offsetHeight + 'px';
     book.append(stationary, sheet);
+    stationary.querySelector('.leaf-content').scrollTop = previous.querySelector(stationarySide + ' .leaf-content').scrollTop;
+    sheet.firstElementChild.querySelector('.leaf-content').scrollTop = previous.querySelector(movingSide + ' .leaf-content').scrollTop;
     reveal(name);
 
     const direction = forward ? -1 : 1;
@@ -70,7 +71,6 @@ async function turnPage(name) {
     } finally {
         sheet.remove();
         stationary.remove();
-        book.style.removeProperty('min-height');
     }
 }
 
